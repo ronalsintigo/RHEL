@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laboratorio RHEL</title>
+<meta name="claude:search" content="Una PC virtual en el navegador para aprender Linux al estilo Red Hat Enterprise Linux: una terminal simulada con sistema de archivos, usuarios, dnf, systemctl, firewalld y SELinux. A la derecha hay laboratorios guiados en español que se marcan solos al completar cada paso. Parece una consola oscura junto a un cuaderno de ejercicios, similar a un entorno de práctica para el examen RHCSA.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;700&family=Red+Hat+Mono:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f1ee,#121010);--ink:light-dark(#1b1a19,#efeae6);--mut:light-dark(#5d5753,#a89f99);--card:light-dark(#fff,#1d1a19);--line:light-dark(#e2dcd7,#2e2927);--acc:#d6262c;--ok:#2e8b57;--term:#141414;--tink:#e8e6e3}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1280px;margin:0 auto}
+header.band{background:var(--acc);color:#fff;padding-block:22px}
+header .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between}
+h1{font:800 clamp(30px,4.4vw,46px)/1.05 "Red Hat Display",sans-serif;margin:0}
+header p{margin:0;max-width:56ch;opacity:.95}
+h2{font:800 clamp(24px,3vw,32px)/1.1 "Red Hat Display",sans-serif;margin:0 0 14px}
+h3{font:700 19px/1.2 "Red Hat Display",sans-serif;margin:0}
+.main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.win{background:var(--term);border-radius:12px;overflow:hidden;box-shadow:0 18px 40px -18px #0008;border:1px solid #2a2a2a}
+.bar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#232120;color:#bdb8b3;font:500 14px "Red Hat Text",sans-serif}
+.dot{width:12px;height:12px;border-radius:50%;background:#4a4644}.dot:first-child{background:var(--acc)}
+.bar span{margin-left:8px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar button{background:#353130;color:#eee;border:0;border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer;min-height:32px;text-align:start;display:block}
+.bar button:focus-visible{outline:2px solid #fff}
+#term{height:min(62vh,560px);min-height:340px;overflow-y:auto;padding:14px 16px;color:var(--tink);font:15px/1.5 "Red Hat Mono",ui-monospace,monospace;cursor:text}
+#out div{white-space:pre-wrap;overflow-wrap:anywhere}
+.line{display:flex;gap:8px;align-items:baseline}
+.pr{white-space:nowrap;color:#7fd08a}.pr.root{color:#ff7a7e}
+#cmd{flex:1;background:transparent;border:0;outline:0;color:var(--tink);font:16px "Red Hat Mono",ui-monospace,monospace;padding:0;caret-color:#fff}
+.e{color:#ff8a8d}.d{color:#6fb3ff;font-weight:600}.x{color:#7fd08a;font-weight:600}.m{color:#9b9590}.g{color:#7fd08a}.w{color:#f0c45a}
+.side{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+.prog{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+.track{flex:1;height:10px;background:var(--line);border-radius:6px;overflow:hidden}
+.fill{height:100%;background:var(--acc);transition:width .3s}
+.prog b{font:800 20px "Red Hat Display",sans-serif}
+select{width:100%;font:500 16px "Red Hat Text",sans-serif;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+select:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.intro{color:var(--mut);margin:12px 0}
+ol{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+li.st{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:10px;border-radius:10px;background:var(--bg)}
+.ck{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;color:#fff;font-weight:700}
+li.done .ck{background:var(--ok);border-color:var(--ok)}
+li.done .tx{color:var(--mut)}
+.tx p{margin:0}
+.hint{margin-top:6px;background:none;border:0;padding:4px 0;color:var(--acc);font:600 14px "Red Hat Text",sans-serif;cursor:pointer;min-height:32px;text-align:start;display:block}
+.tx code{font:14px "Red Hat Mono",monospace;background:var(--card);padding:1px 6px;border-radius:5px}
+.nav{display:flex;gap:8px;margin-top:14px}
+.btn{flex:1;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 15px "Red Hat Text",sans-serif;cursor:pointer}
+.btn.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+.note{font-size:14px;color:var(--mut);margin:12px 0 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+.card p{margin:8px 0 0;color:var(--mut)}
+.card a{color:var(--acc);font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:15px}
+td{padding:8px 10px;border-top:1px solid var(--line);vertical-align:top}
+td:first-child{font:14px "Red Hat Mono",monospace;white-space:nowrap}
+.scroll{overflow-x:auto}
+footer{color:var(--mut);font-size:14px}
+@media(prefers-reduced-motion:reduce){.fill{transition:none}}
+@media(max-width:600px){#term{font-size:13px;height:56vh}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>Laboratorio RHEL</h1>
+  <p>Tu PC virtual para practicar administración de Linux al estilo Red Hat. Escribe comandos en la terminal y sigue los laboratorios guiados.</p>
+</div></header>
+
+<main class="band"><div class="wrap main">
+  <section class="win" aria-label="Terminal">
+    <div class="bar"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span id="ttl">estudiante@rhel9:~</span><button id="clr" type="button">Limpiar</button><button id="rst" type="button">Reiniciar PC</button></div>
+    <div id="term"><div id="out"></div><div class="line"><span class="pr" id="pr"></span><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Comando"></div></div>
+  </section>
+
+  <aside class="side">
+    <div class="prog"><div class="track"><div class="fill" id="bar"></div></div><b id="pct">0%</b></div>
+    <label for="lab" class="m" style="font-size:14px">Laboratorio</label>
+    <select id="lab"></select>
+    <p class="intro" id="intro"></p>
+    <ol id="steps"></ol>
+    <div class="nav"><button class="btn" id="prev" type="button">Anterior</button><button class="btn pri" id="next" type="button">Siguiente</button></div>
+    <p class="note">Los pasos se marcan solos cuando el sistema cumple la condición. Tu progreso queda guardado en este navegador.</p>
+  </aside>
+</div></main>
+
+<section class="band"><div class="wrap">
+  <h2>Comandos clave de un administrador RHEL</h2>
+  <div class="scroll"><table id="cheat"></table></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Cuando quieras un sistema real</h2>
+  <div class="grid">
+    <div class="card"><h3>RHEL gratis para desarrolladores</h3><p>Con una cuenta gratuita del programa Red Hat Developer puedes descargar RHEL completo y usarlo en VirtualBox, VMware o Hyper-V.</p><p><a href="https://developers.redhat.com/products/rhel/download">developers.redhat.com</a></p></div>
+    <div class="card"><h3>Laboratorios interactivos de Red Hat</h3><p>Red Hat ofrece laboratorios gratis en el navegador con máquinas RHEL reales que duran una sesión.</p><p><a href="https://www.redhat.com/en/interactive-labs">redhat.com/interactive-labs</a></p></div>
+    <div class="card"><h3>Clones compatibles</h3><p>Rocky Linux y AlmaLinux son compatibles con RHEL y gratuitos: lo que aprendes aquí funciona igual en ellos.</p><p><a href="https://rockylinux.org">rockylinux.org</a> · <a href="https://almalinux.org">almalinux.org</a></p></div>
+  </div>
+  <footer><p>Esto es un simulador educativo: imita el comportamiento de RHEL 9, no ejecuta un sistema real ni está afiliado a Red Hat. Los laboratorios siguen los temas del examen RHCSA (EX200).</p></footer>
+</div></section>
+
+<script>
+{
+const KEY='rhel-lab-v1';
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const CATALOG={
+  httpd:{v:'2.4.57-11.el9',d:'Servidor web Apache',svc:'httpd',files:{'/var/www':'d','/var/www/html':'d','/etc/httpd':'d','/etc/httpd/conf':'d','/etc/httpd/conf/httpd.conf':'ServerRoot "/etc/httpd"\nListen 80\nUser apache\nGroup apache\nDocumentRoot "/var/www/html"\n'}},
+  nginx:{v:'1.20.1-14.el9',d:'Servidor web y proxy inverso',svc:'nginx'},
+  'mariadb-server':{v:'10.5.22-1.el9',d:'Servidor de base de datos MariaDB',svc:'mariadb'},
+  'vim-enhanced':{v:'8.2.2637-20.el9',d:'Editor vim completo'},
+  nano:{v:'5.6.1-5.el9',d:'Editor de texto sencillo'},
+  git:{v:'2.43.0-1.el9',d:'Control de versiones'},
+  tree:{v:'1.8.0-10.el9',d:'Muestra directorios en árbol'},
+  wget:{v:'1.21.1-7.el9',d:'Descargador de archivos'},
+  tmux:{v:'3.2a-5.el9',d:'Multiplexor de terminal'},
+  podman:{v:'4.9.4-1.el9',d:'Motor de contenedores sin demonio'},
+  'bash-completion':{v:'2.11-5.el9',d:'Autocompletado para bash'},
+  curl:{v:'7.76.1-29.el9',d:'Cliente de URLs',base:1},
+  chrony:{v:'4.5-1.el9',d:'Sincronización de hora',svc:'chronyd',base:1},
+  firewalld:{v:'1.3.4-1.el9',d:'Firewall dinámico',svc:'firewalld',base:1},
+  'openssh-server':{v:'8.7p1-38.el9',d:'Servidor SSH',svc:'sshd',base:1},
+  python3:{v:'3.9.18-3.el9',d:'Intérprete Python 3',base:1},
+  bash:{v:'5.1.8-9.el9',d:'Shell Bash',base:1},
+  'policycoreutils-python-utils':{v:'3.6-2.1.el9',d:'Utilidades SELinux (semanage)',base:1}
+};
+const SVCPORTS={http:'80/tcp',https:'443/tcp',ssh:'22/tcp',mysql:'3306/tcp',cockpit:'9090/tcp','dhcpv6-client':'546/udp'};
+
+function fresh(){
+  const f=(c,o='root',m='644')=>({t:'f',c,o,g:o,m});
+  const d=(o='root',m='755')=>({t:'d',o,g:o,m});
+  const fs={
+    '/':d(),'/etc':d(),'/home':d(),'/root':d('root','550'),'/tmp':d('root','1777'),'/var':d(),'/var/log':d(),'/usr':d(),'/usr/bin':d(),'/opt':d(),'/srv':d(),
+    '/etc/redhat-release':f('Red Hat Enterprise Linux release 9.4 (Plow)\n'),
+    '/etc/os-release':f('NAME="Red Hat Enterprise Linux"\nVERSION="9.4 (Plow)"\nID="rhel"\nID_LIKE="fedora"\nVERSION_ID="9.4"\nPRETTY_NAME="Red Hat Enterprise Linux 9.4 (Plow)"\n'),
+    '/etc/hosts':f('127.0.0.1   localhost localhost.localdomain\n::1         localhost localhost.localdomain\n192.168.122.10 rhel9.lab.local rhel9\n'),
+    '/etc/fstab':f('UUID=8f1c-root  /      xfs   defaults  0 0\nUUID=4a2e-boot  /boot  xfs   defaults  0 0\nUUID=77d1-swap  none   swap  defaults  0 0\n'),
+    '/etc/selinux':d(),'/etc/selinux/config':f('SELINUX=enforcing\nSELINUXTYPE=targeted\n'),
+    '/var/log/messages':f('Dec 16 09:00:01 rhel9 systemd[1]: Started Session 1 of User estudiante.\nDec 16 09:00:03 rhel9 sshd[812]: Server listening on 0.0.0.0 port 22.\nDec 16 09:00:05 rhel9 firewalld[701]: Firewall started.\n','root','600'),
+    '/home/estudiante':d('estudiante','700'),
+    '/home/estudiante/bienvenida.txt':f('¡Bienvenido a tu PC virtual RHEL!\n\nEscribe "help" para ver los comandos disponibles\ny "man <comando>" para aprender qué hace cada uno.\n','estudiante'),
+    '/home/estudiante/.bashrc':f('# .bashrc\nalias ll="ls -l"\n','estudiante'),
+    '/home/estudiante/Documentos':d('estudiante'),
+    '/home/estudiante/Documentos/servidores.txt':f('web01 192.168.122.21 produccion\nweb02 192.168.122.22 produccion\ndb01 192.168.122.31 produccion\ntest01 192.168.122.41 pruebas\n','estudiante'),
+  };
+  const pk={};for(const k in CATALOG)if(CATALOG[k].base)pk[k]=1;
+  return {fs,cwd:'/home/estudiante',root:false,host:'rhel9.lab.local',
+    users:{root:{uid:0,groups:['root'],home:'/root',pw:1},estudiante:{uid:1000,groups:['estudiante','wheel'],home:'/home/estudiante',pw:1}},
+    groups:{root:0,wheel:10,apache:48,estudiante:1000},
+    pk,svc:{sshd:{en:1,ac:1},firewalld:{en:1,ac:1},chronyd:{en:1,ac:1}},
+    fw:{run:['ssh','dhcpv6-client','cockpit'],perm:['ssh','dhcpv6-client','cockpit'],prun:[],pperm:[]},
+    se:{mode:'Enforcing',cfg:'enforcing',b:{httpd_can_network_connect:0,httpd_enable_homedirs:0,ftpd_anon_write:0}},
+    did:{},hist:[],lab:0,lines:[]};
+}
+
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.fs)S=fresh();
+
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+/* ---------- filesystem ---------- */
+const me=()=>S.root?'root':'estudiante';
+const home=()=>S.users[me()].home;
+function norm(p){
+  if(!p)return S.cwd;
+  if(p==='~'||p.startsWith('~/'))p=home()+p.slice(1);
+  if(!p.startsWith('/'))p=S.cwd+'/'+p;
+  const out=[];for(const s of p.split('/')){if(!s||s==='.')continue;if(s==='..')out.pop();else out.push(s)}
+  return '/'+out.join('/');
+}
+const par=p=>p==='/'?'/':(p.slice(0,p.lastIndexOf('/'))||'/');
+const base=p=>p.slice(p.lastIndexOf('/')+1)||'/';
+const kids=p=>Object.keys(S.fs).filter(k=>k!==p&&par(k)===p).map(base).sort();
+function dyn(p){
+  if(p==='/etc/passwd')return Object.entries(S.users).map(([n,u])=>`${n}:x:${u.uid}:${u.uid}::${u.home}:/bin/bash`).join('\n')+'\n';
+  if(p==='/etc/group')return Object.entries(S.groups).map(([g,id])=>`${g}:x:${id}:`+Object.keys(S.users).filter(u=>S.users[u].groups.includes(g)&&u!==g).join(',')).join('\n')+'\n';
+  if(p==='/etc/hostname')return S.host+'\n';
+  return null;
+}
+function node(p){if(['/etc/passwd','/etc/group','/etc/hostname'].includes(p))return {t:'f',c:dyn(p),o:'root',g:'root',m:'644'};return S.fs[p]}
+function canW(p){if(S.root)return true;const h='/home/estudiante';return p===h||p.startsWith(h+'/')||p.startsWith('/tmp/')}
+function canR(p){if(S.root)return true;const n=node(p);if(!n)return true;if(n.o===me())return true;return +n.m.slice(-1)&4||p.startsWith('/home/estudiante')}
+
+/* ---------- output ---------- */
+const out=$('out'),term=$('term'),cmd=$('cmd');
+function print(html,raw){S.lines.push(html);if(S.lines.length>400)S.lines.splice(0,S.lines.length-400);const d=document.createElement('div');d.innerHTML=html;out.appendChild(d)}
+function prompt(){const dir=S.cwd===home()?'~':base(S.cwd);return `[${me()}@${S.host.split('.')[0]} ${dir}]${S.root?'#':'$'}`}
+function drawPrompt(){$('pr').textContent=prompt();$('pr').className='pr'+(S.root?' root':'');$('ttl').textContent=`${me()}@${S.host.split('.')[0]}:${S.cwd.replace(home(),'~')}`}
+
+/* ---------- parsing ---------- */
+function tok(s){const r=[];let cur='',q=null,any=false;for(const ch of s){if(q){if(ch===q)q=null;else cur+=ch}else if(ch==='"'||ch==="'"){q=ch;any=true}else if(/\s/.test(ch)){if(cur||any)r.push(cur);cur='';any=false}else cur+=ch}if(cur||any)r.push(cur);return r}
+function splitPipes(s){const r=[];let cur='',q=null;for(const ch of s){if(q){if(ch===q)q=null;cur+=ch}else if(ch==='"'||ch==="'"){q=ch;cur+=ch}else if(ch==='|'){r.push(cur);cur=''}else cur+=ch}r.push(cur);return r}
+const flags=a=>{const f=new Set(),p=[];for(const x of a){if(/^-[a-zA-Z]+$/.test(x))for(const c of x.slice(1))f.add(c);else p.push(x)}return [f,p]};
+class E extends Error{}
+const err=m=>{throw new E(m)};
+const needRoot=c=>{if(!S.root)err(`${c}: esta operación requiere privilegios de root. Usa: sudo ${c} ...`)};
+
+/* ---------- writing ---------- */
+function writeFile(p,content,append){
+  const pp=par(p);if(!S.fs[pp]||S.fs[pp].t!=='d')err(`bash: ${p}: No existe el fichero o el directorio`);
+  if(!canW(p))err(`bash: ${p}: Permiso denegado`);
+  const n=S.fs[p];if(n&&n.t==='d')err(`bash: ${p}: Es un directorio`);
+  if(n)n.c=append?n.c+content:content;else S.fs[p]={t:'f',c:content,o:me(),g:me(),m:'644'};
+}
+
+/* ---------- commands ---------- */
+const MAN={
+  help:'Muestra los comandos disponibles.',pwd:'Muestra el directorio actual (print working directory).',ls:'Lista archivos. -l formato largo, -a ocultos, -Z contexto SELinux.',cd:'Cambia de directorio. "cd" solo vuelve a tu home; "cd .." sube un nivel.',
+  cat:'Muestra el contenido de un archivo.',echo:'Imprime texto. Con > lo escribe en un archivo, con >> lo agrega al final.',mkdir:'Crea directorios. -p crea los padres si faltan.',touch:'Crea un archivo vacío o actualiza su fecha.',
+  rm:'Borra archivos. -r borra directorios con su contenido.',cp:'Copia archivos. -r copia directorios.',mv:'Mueve o renombra archivos.',chmod:'Cambia permisos. Ej: chmod 750 dir, chmod u+x script.sh',chown:'Cambia dueño y grupo. Ej: chown ana:devops archivo',
+  grep:'Busca texto en archivos o en la salida de otro comando. -i ignora mayúsculas.',head:'Primeras líneas (-n N).',tail:'Últimas líneas (-n N).',wc:'Cuenta líneas, palabras y bytes (-l solo líneas).',find:'Busca archivos: find /ruta -name "*.txt"',
+  sudo:'Ejecuta un comando como root. El usuario estudiante está en el grupo wheel.',su:'"su -" abre una sesión como root. Sal con exit.',whoami:'Muestra tu usuario.',id:'Muestra UID, GID y grupos de un usuario.',
+  useradd:'Crea usuarios. -G grupo1,grupo2 agrega grupos secundarios.',usermod:'Modifica usuarios. -aG grupo agrega un grupo secundario.',userdel:'Elimina usuarios. -r borra también su home.',groupadd:'Crea un grupo.',passwd:'Asigna contraseña a un usuario.',groups:'Muestra los grupos de un usuario.',
+  dnf:'Gestor de paquetes de RHEL: install, remove, list installed, search, info, repolist, update.',yum:'Alias histórico de dnf.',rpm:'Consulta paquetes: rpm -q paquete, rpm -qa',
+  systemctl:'Controla servicios: start, stop, restart, enable, disable, status, is-active, is-enabled. --now arranca y habilita a la vez.',journalctl:'Lee los registros del sistema. -u servicio filtra por unidad.',
+  'firewall-cmd':'Configura firewalld: --list-all, --add-service=http, --add-port=8080/tcp, --permanent, --reload.',getenforce:'Muestra el modo de SELinux.',setenforce:'Cambia SELinux al vuelo: 1 Enforcing, 0 Permissive.',sestatus:'Estado detallado de SELinux.',
+  getsebool:'Lee booleanos de SELinux. -a los lista todos.',setsebool:'Cambia un booleano. -P lo hace permanente.',hostnamectl:'Muestra o cambia el nombre del equipo: hostnamectl set-hostname nombre',
+  uname:'Información del kernel (-r versión, -a todo).',df:'Espacio en disco (-h legible).',free:'Memoria (-h legible).',ps:'Procesos (ps aux).',ip:'Red: ip a muestra interfaces y direcciones.',ping:'Prueba conectividad: ping -c 3 host',
+  history:'Historial de comandos.',clear:'Limpia la pantalla.',exit:'Sale de la sesión root.',man:'Muestra la ayuda de un comando.',date:'Fecha y hora.',uptime:'Tiempo encendido.',tree:'Árbol de directorios (instálalo con dnf).',hostname:'Nombre del equipo.'
+};
+
+const C={};
+C.help=()=>'Comandos disponibles:\n'+Object.keys(MAN).sort().join('  ')+'\n\nUsa "man <comando>" para ver qué hace cada uno. Flechas ↑↓ recorren el historial y Tab autocompleta.';
+C.man=a=>a[0]?(MAN[a[0]]?`${a[0].toUpperCase()}(1)\n\n  ${MAN[a[0]]}`:`No hay entrada de manual para ${a[0]}`):'¿Qué página de manual quieres? Ej: man ls';
+C.pwd=()=>S.cwd;
+C.whoami=()=>me();
+C.hostname=()=>S.host;
+C.date=()=>new Date().toLocaleString('es',{weekday:'short',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+C.uptime=()=>' 10:42:07 up 2:41,  1 user,  load average: 0.08, 0.03, 0.01';
+C.uname=a=>a.includes('-a')?`Linux ${S.host} 5.14.0-427.13.1.el9_4.x86_64 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux`:a.includes('-r')?'5.14.0-427.13.1.el9_4.x86_64':'Linux';
+C.clear=()=>{out.innerHTML='';S.lines=[];return null};
+C.history=()=>S.hist.map((h,i)=>String(i+1).padStart(5)+'  '+h).join('\n');
+C.cd=a=>{const p=norm(a[0]||'~');const n=node(p);if(!n)err(`bash: cd: ${a[0]}: No existe el fichero o el directorio`);if(n.t!=='d')err(`bash: cd: ${a[0]}: No es un directorio`);if(!S.root&&(p==='/root'||(p.startsWith('/home/')&&!p.startsWith('/home/estudiante'))))err(`bash: cd: ${a[0]}: Permiso denegado`);S.cwd=p;return null};
+function perm(n){const t=n.t==='d'?'d':'-';return t+[...n.m.slice(-3)].map(x=>{x=+x;return (x&4?'r':'-')+(x&2?'w':'-')+(x&1?'x':'-')}).join('')}
+C.ls=a=>{const[f,p]=flags(a);const targets=p.length?p:['.'];const res=[];
+  for(const t of targets){const P=norm(t);const n=node(P);if(!n)err(`ls: no se puede acceder a '${t}': No existe el fichero o el directorio`);
+    if(!canR(P))err(`ls: no se puede abrir el directorio '${t}': Permiso denegado`);
+    let names=n.t==='d'?kids(P):[base(P)];if(P==='/etc')names=[...new Set([...names,'passwd','group','hostname'])].sort();
+    if(!f.has('a'))names=names.filter(x=>!x.startsWith('.'));else if(n.t==='d')names=['.','..',...names];
+    const full=x=>x==='.'?P:x==='..'?par(P):n.t==='d'?(P==='/'?'':P)+'/'+x:P;
+    const fmt=x=>{const nn=node(full(x));return nn&&nn.t==='d'?`<span class="d">${esc(x)}</span>`:nn&&/[157]/.test(nn.m.slice(-3))&&nn.t==='f'?`<span class="x">${esc(x)}</span>`:esc(x)};
+    if(targets.length>1)res.push(esc(t)+':');
+    if(f.has('l')||f.has('Z'))res.push(...names.map(x=>{const nn=node(full(x))||{t:'d',m:'755',o:'root',g:'root'};const sz=nn.t==='d'?4096:(nn.c||'').length;
+      const ctx=f.has('Z')?' '+sectx(full(x)):'';
+      return f.has('l')?`${perm(nn)}. 1 ${nn.o.padEnd(10)} ${nn.g.padEnd(10)} ${String(sz).padStart(5)} dic 16 10:30${ctx} ${fmt(x)}`:`${ctx.trim()} ${fmt(x)}`}));
+    else res.push(names.map(fmt).join('  '));}
+  return {html:res.join('\n')}};
+function sectx(p){if(p.startsWith('/var/www'))return 'system_u:object_r:httpd_sys_content_t:s0';if(p.startsWith('/home'))return 'unconfined_u:object_r:user_home_t:s0';if(p.startsWith('/tmp'))return 'system_u:object_r:tmp_t:s0';if(p.startsWith('/etc'))return 'system_u:object_r:etc_t:s0';return 'system_u:object_r:default_t:s0'}
+function readF(p,c){const P=norm(p),n=node(P);if(!n)err(`${c}: ${p}: No existe el fichero o el directorio`);if(n.t==='d')err(`${c}: ${p}: Es un directorio`);if(!canR(P))err(`${c}: ${p}: Permiso denegado`);return n.c}
+C.cat=(a,inp)=>a.length?a.map(x=>readF(x,'cat')).join('').replace(/\n$/,''):(inp||'');
+C.echo=a=>a.join(' ');
+C.mkdir=a=>{const[f,p]=flags(a);if(!p.length)err('mkdir: falta un operando');for(const x of p){const P=norm(x);
+  if(S.fs[P])err(`mkdir: no se puede crear el directorio «${x}»: El fichero ya existe`);
+  if(!S.fs[par(P)]){if(!f.has('p'))err(`mkdir: no se puede crear el directorio «${x}»: No existe el fichero o el directorio`);}
+  if(!canW(P))err(`mkdir: no se puede crear el directorio «${x}»: Permiso denegado`);
+  const chain=[];let q=P;while(!S.fs[q]){chain.unshift(q);q=par(q)}for(const c of chain)S.fs[c]={t:'d',o:me(),g:me(),m:'755'}}return null};
+C.touch=a=>{if(!a.length)err('touch: falta un operando');for(const x of a){const P=norm(x);if(!S.fs[P])writeFile(P,'')}return null};
+C.rm=a=>{const[f,p]=flags(a);if(!p.length)err('rm: falta un operando');for(const x of p){const P=norm(x),n=S.fs[P];
+  if(!n){if(f.has('f'))continue;err(`rm: no se puede borrar '${x}': No existe el fichero o el directorio`)}
+  if(n.t==='d'&&!f.has('r'))err(`rm: no se puede borrar '${x}': Es un directorio`);if(!canW(P)||P==='/home/estudiante')err(`rm: no se puede borrar '${x}': Permiso denegado`);
+  for(const k of Object.keys(S.fs))if(k===P||k.startsWith(P+'/'))delete S.fs[k]}return null};
+C.rmdir=a=>{for(const x of a){const P=norm(x);if(!S.fs[P])err(`rmdir: fallo al borrar '${x}': No existe el fichero o el directorio`);if(kids(P).length)err(`rmdir: fallo al borrar '${x}': El directorio no está vacío`);if(!canW(P))err(`rmdir: Permiso denegado`);delete S.fs[P]}return null};
+function copy(a,move){const[f,p]=flags(a);const c=move?'mv':'cp';if(p.length<2)err(`${c}: falta el operando de destino`);const dst=norm(p.pop());
+  for(const x of p){const P=norm(x),n=S.fs[P];if(!n)err(`${c}: no se puede efectuar 'stat' sobre '${x}': No existe el fichero o el directorio`);
+    if(n.t==='d'&&!move&&!f.has('r'))err(`cp: -r no especificado; se omite el directorio '${x}'`);
+    const T=S.fs[dst]&&S.fs[dst].t==='d'?(dst==='/'?'':dst)+'/'+base(P):dst;if(!canW(T)||(move&&!canW(P)))err(`${c}: Permiso denegado`);
+    if(!S.fs[par(T)])err(`${c}: no se puede crear '${T}': No existe el fichero o el directorio`);
+    for(const k of Object.keys(S.fs))if(k===P||k.startsWith(P+'/')){const nk=T+k.slice(P.length);S.fs[nk]=move?S.fs[k]:{...S.fs[k],o:move?S.fs[k].o:me(),g:move?S.fs[k].g:me()};if(move&&nk!==k)delete S.fs[k]}}return null}
+C.cp=a=>copy(a,false);C.mv=a=>copy(a,true);
+C.chmod=a=>{const[,p]=flags(a);if(p.length<2)err('chmod: falta un operando');const mode=p[0];for(const x of p.slice(1)){const P=norm(x),n=S.fs[P];if(!n)err(`chmod: no se puede acceder a '${x}': No existe el fichero o el directorio`);
+  if(!S.root&&n.o!==me())err(`chmod: cambiando los permisos de '${x}': Operación no permitida`);
+  if(/^[0-7]{3,4}$/.test(mode))n.m=mode.slice(-3);else{const m=mode.match(/^([ugoa]*)([+-=])([rwx]+)$/);if(!m)err(`chmod: modo inválido: «${mode}»`);
+    let d=[...n.m.slice(-3)].map(Number);const who=(m[1]||'a').replace('a','ugo');const bits=[...m[3]].reduce((s,c)=>s|({r:4,w:2,x:1}[c]),0);
+    ['u','g','o'].forEach((w,i)=>{if(!who.includes(w))return;d[i]=m[2]==='+'?d[i]|bits:m[2]==='-'?d[i]&~bits:bits});n.m=d.join('')}}return null};
+C.chown=a=>{needRoot('chown');const[,p]=flags(a);if(p.length<2)err('chown: falta un operando');let[u,g]=p[0].split(':');if(u&&!S.users[u])err(`chown: usuario inválido: «${p[0]}»`);if(g&&!(g in S.groups))err(`chown: grupo inválido: «${p[0]}»`);
+  for(const x of p.slice(1)){const P=norm(x);if(!S.fs[P])err(`chown: no se puede acceder a '${x}': No existe el fichero o el directorio`);if(u)S.fs[P].o=u;if(g)S.fs[P].g=g}return null};
+C.grep=(a,inp)=>{const[f,p]=flags(a);if(!p.length)err('Modo de empleo: grep [OPCIÓN]... PATRONES [FICHERO]...');const pat=p[0];const txt=p.length>1?p.slice(1).map(x=>readF(x,'grep')).join(''):(inp||'');
+  let re;try{re=new RegExp(pat,f.has('i')?'i':'')}catch(e){re=new RegExp(pat.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),f.has('i')?'i':'')}
+  const lines=txt.split('\n').filter(l=>l&&(f.has('v')?!re.test(l):re.test(l)));return {html:lines.map(l=>esc(l).replace(new RegExp(re.source.replace(/&/g,'&amp;'),'g'+(f.has('i')?'i':'')),m=>`<span class="e">${m}</span>`)).join('\n'),text:lines.join('\n')}};
+function nArg(a){const i=a.indexOf('-n');let n=10;if(i>=0){n=+a[i+1];a.splice(i,2)}const m=a.find(x=>/^-\d+$/.test(x));if(m){n=+m.slice(1);a.splice(a.indexOf(m),1)}return n}
+C.head=(a,inp)=>{a=[...a];const n=nArg(a);return (a.length?readF(a[0],'head'):inp||'').replace(/\n$/,'').split('\n').slice(0,n).join('\n')};
+C.tail=(a,inp)=>{a=[...a];const n=nArg(a);return (a.length?readF(a[0],'tail'):inp||'').replace(/\n$/,'').split('\n').slice(-n).join('\n')};
+C.wc=(a,inp)=>{const[f,p]=flags(a);const t=p.length?readF(p[0],'wc'):(inp||'');const l=(t.match(/\n/g)||[]).length+(t&&!t.endsWith('\n')?1:0);return f.has('l')?`${l}${p[0]?' '+p[0]:''}`:` ${l} ${t.split(/\s+/).filter(Boolean).length} ${t.length}${p[0]?' '+p[0]:''}`};
+C.find=a=>{const root=norm(a[0]&&!a[0].startsWith('-')?a[0]:'.');const i=a.indexOf('-name');const pat=i>=0?a[i+1]:'*';const re=new RegExp('^'+pat.replace(/[.+^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*').replace(/\?/g,'.')+'$');
+  const ti=a.indexOf('-type');const ty=ti>=0?a[ti+1]:null;return Object.keys(S.fs).filter(k=>(k===root||k.startsWith(root==='/'?'/':root+'/'))&&re.test(base(k))&&(!ty||S.fs[k].t===ty)&&canR(par(k))).sort().join('\n')};
+C.tree=a=>{if(!S.pk.tree)err('bash: tree: orden no encontrada... Instálala con: sudo dnf install tree');const r=norm(a[0]||'.');let lines=[a[0]||'.'],nd=0,nf=0;
+  const walk=(p,pre)=>{const k=kids(p).filter(x=>!x.startsWith('.'));k.forEach((x,i)=>{const last=i===k.length-1,full=(p==='/'?'':p)+'/'+x,d=S.fs[full].t==='d';d?nd++:nf++;lines.push(pre+(last?'└── ':'├── ')+(d?`<span class="d">${esc(x)}</span>`:esc(x)));if(d&&pre.length<16)walk(full,pre+(last?'    ':'│   '))})};
+  walk(r,'');lines.push(`\n${nd} directorios, ${nf} archivos`);return {html:lines.join('\n')}};
+C.vi=C.vim=C.nano=()=>{return {html:'<span class="w">El simulador no incluye un editor de pantalla completa.</span>\nPara escribir archivos usa:  echo "texto" > archivo   (o >> para agregar)'}};
+
+/* users */
+C.id=a=>{const u=a[0]||me();const U=S.users[u];if(!U)err(`id: «${u}»: no existe ese usuario`);const gid=S.groups[U.groups[0]];return `uid=${U.uid}(${u}) gid=${gid}(${U.groups[0]}) grupos=`+U.groups.map(g=>`${S.groups[g]}(${g})`).join(',')+(S.se?' contexto=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023':'')};
+C.groups=a=>{const u=a[0]||me();if(!S.users[u])err(`groups: «${u}»: no existe ese usuario`);return (a[0]?u+' : ':'')+S.users[u].groups.join(' ')};
+C.groupadd=a=>{needRoot('groupadd');const g=a.filter(x=>!x.startsWith('-')).pop();if(!g)err('Uso: groupadd GRUPO');if(g in S.groups)err(`groupadd: el grupo «${g}» ya existe`);S.groups[g]=Math.max(1000,...Object.values(S.groups))+1;return null};
+C.useradd=a=>{needRoot('useradd');let gs=[];const i=a.indexOf('-G');if(i>=0){gs=a[i+1].split(',');a=a.filter((_,j)=>j!==i&&j!==i+1)}const u=a.filter(x=>!x.startsWith('-')).pop();if(!u)err('Uso: useradd [-G grupos] USUARIO');
+  if(S.users[u])err(`useradd: el usuario «${u}» ya existe`);for(const g of gs)if(!(g in S.groups))err(`useradd: el grupo «${g}» no existe`);
+  const uid=Math.max(...Object.values(S.users).map(x=>x.uid))+1;S.groups[u]=uid;S.users[u]={uid,groups:[u,...gs],home:'/home/'+u,pw:0};S.fs['/home/'+u]={t:'d',o:u,g:u,m:'700'};return null};
+C.usermod=a=>{needRoot('usermod');const i=a.findIndex(x=>/^-a?G$|^-Ga$/.test(x));const u=a[a.length-1];if(!S.users[u])err(`usermod: el usuario «${u}» no existe`);if(i<0)err('Uso: usermod -aG GRUPO USUARIO');
+  const gs=a[i+1].split(',');for(const g of gs)if(!(g in S.groups))err(`usermod: el grupo «${g}» no existe`);const U=S.users[u];U.groups=a[i].includes('a')?[...new Set([...U.groups,...gs])]:[U.groups[0],...gs];return null};
+C.userdel=a=>{needRoot('userdel');const[f,p]=flags(a);const u=p[0];if(!S.users[u]||u==='root'||u==='estudiante')err(`userdel: no se puede eliminar «${u}»`);delete S.users[u];delete S.groups[u];if(f.has('r'))for(const k of Object.keys(S.fs))if(k==='/home/'+u||k.startsWith('/home/'+u+'/'))delete S.fs[k];return null};
+C.passwd=a=>{const u=a[0]||me();if(u!==me())needRoot('passwd');if(!S.users[u])err(`passwd: el usuario «${u}» no existe`);S.users[u].pw=1;return `Cambiando la contraseña del usuario ${u}.\nNueva contraseña: ********\nVuelva a escribir la nueva contraseña: ********\npasswd: todos los tokens de autenticación se actualizaron exitosamente.`};
+
+/* packages */
+C.dnf=a=>{const[f,p]=flags(a);const sub=p[0];const yes=f.has('y');
+  if(!sub)err('dnf: falta un comando. Prueba: dnf install, remove, list installed, search, info, repolist');
+  if(sub==='repolist')return 'id del repositorio                     nombre del repositorio\nrhel-9-for-x86_64-appstream-rpms      Red Hat Enterprise Linux 9 for x86_64 - AppStream (RPMs)\nrhel-9-for-x86_64-baseos-rpms         Red Hat Enterprise Linux 9 for x86_64 - BaseOS (RPMs)';
+  if(sub==='list'){const inst=p[1]==='installed';return (inst?'Paquetes instalados\n':'Paquetes disponibles\n')+Object.keys(CATALOG).filter(k=>inst?S.pk[k]:true).sort().map(k=>`${(k+'.x86_64').padEnd(36)}${CATALOG[k].v.padEnd(18)}${S.pk[k]?'@System':'rhel-9-appstream'}`).join('\n')}
+  if(sub==='search'){const q=p[1]||'';const r=Object.keys(CATALOG).filter(k=>k.includes(q)||CATALOG[k].d.toLowerCase().includes(q.toLowerCase()));return r.length?'======== Coincidencias: '+q+' ========\n'+r.map(k=>`${k}.x86_64 : ${CATALOG[k].d}`).join('\n'):'No se encontraron coincidencias.'}
+  if(sub==='info'){const k=p[1];if(!CATALOG[k])err(`Error: No hay paquetes que coincidan con «${k}»`);return `Nombre       : ${k}\nVersión      : ${CATALOG[k].v.split('-')[0]}\nLanzamiento  : ${CATALOG[k].v.split('-')[1]}\nArquitectura : x86_64\nRepositorio  : ${S.pk[k]?'@System':'rhel-9-for-x86_64-appstream-rpms'}\nResumen      : ${CATALOG[k].d}`}
+  if(sub==='update'||sub==='upgrade'){needRoot('dnf');return 'Actualizando metadatos de suscripción...\nÚltima comprobación de caducidad de metadatos: hace 0:02:11.\nDependencias resueltas.\nNada por hacer.\n¡Listo!'}
+  if(sub==='install'||sub==='remove'||sub==='erase'){needRoot('dnf');const names=p.slice(1);if(!names.length)err('Error: hay que indicar al menos un paquete');const rm=sub!=='install';const res=[];
+    for(const k of names){if(!CATALOG[k]){res.push(`<span class="e">Error: No hay coincidencias para el argumento: ${esc(k)}</span>`);continue}
+      if(!rm&&S.pk[k]){res.push(`El paquete ${esc(k)}-${CATALOG[k].v}.x86_64 ya está instalado.`);continue}
+      if(rm&&!S.pk[k]){res.push(`No hay paquetes que coincidan con ${esc(k)} para eliminar.`);continue}
+      if(rm&&CATALOG[k].base){res.push(`<span class="e">Error: ${esc(k)} es un paquete protegido del sistema en este laboratorio.</span>`);continue}
+      if(rm){delete S.pk[k];const s=CATALOG[k].svc;if(s)delete S.svc[s];res.push(`Eliminando: ${esc(k)}-${CATALOG[k].v}.x86_64\nEliminado.\n¡Listo!`)}
+      else{S.pk[k]=1;const c=CATALOG[k];if(c.svc)S.svc[c.svc]={en:0,ac:0};for(const fp in c.files||{}){const v=c.files[fp];S.fs[fp]=v==='d'?{t:'d',o:'root',g:'root',m:'755'}:{t:'f',c:v,o:'root',g:'root',m:'644'}}
+        res.push(`Actualizando metadatos de suscripción...\nDependencias resueltas.\n================================================================\n Paquete      Arquitectura   Versión             Repositorio\n================================================================\nInstalando:\n ${k.padEnd(13)}x86_64         ${c.v.padEnd(20)}rhel-9-appstream\n\nResumen de la transacción: Instalar 1 paquete\n${yes?'':'¿Está de acuerdo [s/N]?: s\n'}Descargando paquetes... Ejecutando transacción...\n  Instalando : ${k}-${c.v}.x86_64     1/1\n  Verificando: ${k}-${c.v}.x86_64     1/1\n\n<span class="g">¡Listo!</span>`)}}
+    return {html:res.map(x=>x.includes('<span')?x:esc(x)).join('\n')}}
+  err(`No existe el comando: ${sub}. Prueba "man dnf".`)};
+C.yum=C.dnf;
+C.rpm=a=>{if(a.includes('-qa'))return Object.keys(S.pk).sort().map(k=>`${k}-${CATALOG[k].v}.x86_64`).join('\n');const i=a.indexOf('-q');if(i>=0){return a.slice(i+1).map(k=>S.pk[k]?`${k}-${CATALOG[k].v}.x86_64`:`el paquete ${k} no está instalado`).join('\n')}err('Uso: rpm -q paquete | rpm -qa')};
+
+/* services */
+const unit=n=>n.replace(/\.service$/,'');
+C.systemctl=a=>{const[,p]=flags(a.filter(x=>x!=='--now'));const now=a.includes('--now');const sub=p[0];const n=p[1]&&unit(p[1]);
+  if(!sub||sub==='list-units')return 'UNIT                      LOAD   ACTIVE SUB     DESCRIPTION\n'+Object.keys(S.svc).sort().map(s=>`${(s+'.service').padEnd(26)}loaded ${S.svc[s].ac?'active  running':'inactive dead  '}`).join('\n');
+  if(!n)err(`Uso: systemctl ${sub} SERVICIO`);
+  const s=S.svc[n];if(!s)err(`Unit ${n}.service could not be found.${!S.pk[n]&&CATALOG[n]?` (¿instalaste el paquete? sudo dnf install ${n})`:''}`);
+  if(sub==='status'){return {html:`<span class="${s.ac?'g':'m'}">●</span> ${esc(n)}.service\n     Loaded: loaded (/usr/lib/systemd/system/${esc(n)}.service; <b>${s.en?'enabled':'disabled'}</b>; preset: disabled)\n     Active: ${s.ac?'<span class="g">active (running)</span> since Wed 2026-12-16 10:31:02; 4min ago':'inactive (dead)'}\n   Main PID: ${s.ac?1200+n.length*7+' ('+esc(n)+')':'-'}`}}
+  if(sub==='is-active')return s.ac?'active':'inactive';
+  if(sub==='is-enabled')return s.en?'enabled':'disabled';
+  needRoot('systemctl');
+  if(sub==='start'){s.ac=1;return null}if(sub==='stop'){s.ac=0;return null}if(sub==='restart'||sub==='reload'){s.ac=1;return null}
+  if(sub==='enable'){s.en=1;if(now)s.ac=1;return `Created symlink /etc/systemd/system/multi-user.target.wants/${n}.service → /usr/lib/systemd/system/${n}.service.`}
+  if(sub==='disable'){s.en=0;if(now)s.ac=0;return `Removed "/etc/systemd/system/multi-user.target.wants/${n}.service".`}
+  err(`Comando desconocido: ${sub}`)};
+C.journalctl=a=>{const i=a.indexOf('-u');const n=i>=0?unit(a[i+1]||''):null;if(n&&!S.svc[n])err(`-- No entries --`);const list=n?[n]:Object.keys(S.svc);
+  return list.map(s=>S.svc[s].ac?`dic 16 10:31:02 ${S.host.split('.')[0]} systemd[1]: Starting ${s}.service...\ndic 16 10:31:02 ${S.host.split('.')[0]} systemd[1]: Started ${s}.service.`:`dic 16 10:30:00 ${S.host.split('.')[0]} systemd[1]: ${s}.service: Deactivated successfully.`).join('\n')};
+
+/* firewall */
+C['firewall-cmd']=a=>{const fw=S.fw;const pm=a.includes('--permanent');const L=pm?fw.perm:fw.run,LP=pm?fw.pperm:fw.prun;
+  if(!S.svc.firewalld?.ac)err('FirewallD is not running');
+  if(a.includes('--state'))return 'running';
+  if(a.includes('--get-default-zone'))return 'public';
+  if(a.includes('--list-services'))return L.join(' ');
+  if(a.includes('--list-ports'))return LP.join(' ');
+  if(a.includes('--list-all'))return `public (active)\n  target: default\n  interfaces: enp1s0\n  services: ${L.join(' ')}\n  ports: ${LP.join(' ')}\n  masquerade: no\n  rich rules:`;
+  needRoot('firewall-cmd');
+  if(a.includes('--reload')){fw.run=[...fw.perm];fw.prun=[...fw.pperm];return 'success'}
+  let did=false;
+  for(const x of a){let m;
+    if(m=x.match(/^--add-service=(.+)$/)){if(!SVCPORTS[m[1]])err(`Error: INVALID_SERVICE: '${m[1]}' no es un servicio válido`);if(!L.includes(m[1]))L.push(m[1]);did=true}
+    if(m=x.match(/^--remove-service=(.+)$/)){const i=L.indexOf(m[1]);if(i>=0)L.splice(i,1);did=true}
+    if(m=x.match(/^--add-port=(\d+\/(tcp|udp))$/)){if(!LP.includes(m[1]))LP.push(m[1]);did=true}
+    if(m=x.match(/^--remove-port=(.+)$/)){const i=LP.indexOf(m[1]);if(i>=0)LP.splice(i,1);did=true}}
+  if(did)return 'success';err('Uso: firewall-cmd [--permanent] --add-service=http | --add-port=8080/tcp | --list-all | --reload')};
+
+/* selinux */
+C.getenforce=()=>S.se.mode;
+C.setenforce=a=>{needRoot('setenforce');const v=a[0];if(v==='1'||/^enforcing$/i.test(v))S.se.mode='Enforcing';else if(v==='0'||/^permissive$/i.test(v))S.se.mode='Permissive';else err('uso: setenforce [ Enforcing | Permissive | 1 | 0 ]');return null};
+C.sestatus=()=>`SELinux status:                 enabled\nSELinuxfs mount:                /sys/fs/selinux\nLoaded policy name:             targeted\nCurrent mode:                   ${S.se.mode.toLowerCase()}\nMode from config file:          ${S.se.cfg}\nPolicy MLS status:              enabled`;
+C.getsebool=a=>{const b=S.se.b;const ks=a.includes('-a')||!a.length?Object.keys(b):a;return ks.map(k=>k in b?`${k} --> ${b[k]?'on':'off'}`:`Error de getsebool: booleano ${k} no definido`).join('\n')};
+C.setsebool=a=>{needRoot('setsebool');const p=a.filter(x=>x!=='-P');if(p.length<2)err('Uso: setsebool [-P] booleano on|off');if(!(p[0] in S.se.b))err(`No se pudo establecer el booleano: ${p[0]} no existe`);S.se.b[p[0]]=/^(on|1|true)$/.test(p[1])?1:0;if(a.includes('-P'))S.se.pb=Object.assign(S.se.pb||{},{[p[0]]:S.se.b[p[0]]});return null};
+
+/* system */
+C.hostnamectl=a=>{if(a[0]==='set-hostname'){needRoot('hostnamectl');if(!a[1])err('Uso: hostnamectl set-hostname NOMBRE');S.host=a[1];return null}
+  return ` Static hostname: ${S.host}\n       Icon name: computer-vm\n         Chassis: vm\n  Virtualization: kvm\nOperating System: Red Hat Enterprise Linux 9.4 (Plow)\n     CPE OS Name: cpe:/o:redhat:enterprise_linux:9::baseos\n          Kernel: Linux 5.14.0-427.13.1.el9_4.x86_64\n    Architecture: x86-64`};
+C.df=()=>'S.ficheros               Tamaño Usados  Disp Uso% Montado en\n/dev/mapper/rhel-root     17G   2,9G   15G  17% /\n/dev/vda1               1014M   284M  731M  28% /boot\ntmpfs                    1,6G      0  1,6G   0% /dev/shm';
+C.free=()=>'               total     usado     libre  compartido  búf/caché   disponible\nMem:           3,6Gi     612Mi     2,4Gi        16Mi       812Mi        2,8Gi\nInter:         2,0Gi        0B     2,0Gi';
+C.ps=()=>'USER         PID %CPU %MEM COMMAND\nroot           1  0.0  0.4 /usr/lib/systemd/systemd\n'+Object.keys(S.svc).filter(s=>S.svc[s].ac).map((s,i)=>`root        ${String(700+i*37).padStart(4)}  0.0  0.3 /usr/sbin/${s}`).join('\n')+`\nestudiante  2210  0.0  0.1 -bash\nestudiante  2290  0.0  0.1 ps aux`;
+C.ip=a=>{if(!a.length||!/^(a|addr|address|link|r|route)$/.test(a[0]))err('Uso: ip a | ip route');if(/^r/.test(a[0]))return 'default via 192.168.122.1 dev enp1s0 proto dhcp metric 100\n192.168.122.0/24 dev enp1s0 proto kernel scope link src 192.168.122.10';
+  return '1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 state UNKNOWN\n    inet 127.0.0.1/8 scope host lo\n2: enp1s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 state UP\n    link/ether 52:54:00:3a:7c:11 brd ff:ff:ff:ff:ff:ff\n    inet 192.168.122.10/24 brd 192.168.122.255 scope global dynamic enp1s0'};
+C.ping=a=>{const h=a.filter(x=>!x.startsWith('-')&&!/^\d+$/.test(x))[0];if(!h)err('ping: se requiere un destino');const n=+(a[a.indexOf('-c')+1])||4;
+  return `PING ${h} 56(84) bytes de datos.\n`+Array.from({length:Math.min(n,6)},(_,i)=>`64 bytes desde ${h}: icmp_seq=${i+1} ttl=64 tiempo=${(0.3+i*0.07).toFixed(2)} ms`).join('\n')+`\n\n--- estadísticas ping ${h} ---\n${n} paquetes transmitidos, ${n} recibidos, 0% pérdida de paquetes`};
+C.su=a=>{if(a[0]&&a[0]!=='-'&&a[0]!=='root')err('su: en este laboratorio solo puedes cambiar a root');S.root=true;S.cwd='/root';return null};
+C.exit=()=>{if(!S.root)return {html:'<span class="m">Ya estás en tu sesión normal. (Para salir, cierra la pestaña.)</span>'};S.root=false;S.cwd='/home/estudiante';return 'logout'};
+
+/* ---------- run ---------- */
+function runOne(line,inp){const t=tok(line);if(!t.length)return null;let[c,...a]=t;
+  if(c==='sudo'){if(a[0]==='-i'||(a[0]==='su'&&a[1]==='-')){S.did.sudo=1;return C.su(['-'])}if(!a.length)err('uso: sudo comando');S.did.sudo=1;const was=S.root;S.root=true;try{return runOne(a.map(x=>/\s/.test(x)?`"${x}"`:x).join(' '),inp)}finally{S.root=was}}
+  if(c==='ll'){c='ls';a=['-l',...a]}
+  S.did[c]=1;if(c==='ls'&&a.some(x=>/^-\w*l/.test(x)))S.did.lsl=1;
+  if(!C[c]){if(['vim','vi','tree'].includes(c))return C[c](a,inp);err(`bash: ${c}: orden no encontrada`)}
+  return C[c](a,inp)}
+const txt=r=>r==null?'':typeof r==='string'?r:(r.text!=null?r.text:r.html.replace(/<[^>]+>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&'));
+function exec(raw){
+  print(`<span class="pr${S.root?' root':''}">${esc(prompt())}</span> ${esc(raw)}`);
+  const line=raw.trim();if(!line)return;S.hist.push(line);if(S.hist.length>300)S.hist.shift();
+  try{
+    let red=null;const m=line.match(/^(.*?)\s*(>>?)\s*(\S+)\s*$/);let body=line;
+    if(m&&!/['"][^'"]*>[^'"]*['"]$/.test(line)){body=m[1];red={app:m[2]==='>>',p:norm(m[3])}}
+    let r=null,inp='';const parts=splitPipes(body);
+    parts.forEach((p,i)=>{r=runOne(p.trim(),inp);if(i<parts.length-1)inp=txt(r)});
+    if(red){const t=txt(r);const isS=line.trim().startsWith('sudo ');const was=S.root;if(isS)S.root=true;try{writeFile(red.p,t+(t?'\n':''),red.app)}finally{S.root=was}S.did.redirect=1}
+    else if(r!=null){if(typeof r==='string'){if(r)print(esc(r))}else if(r.html)print(r.html)}
+  }catch(e){if(e instanceof E)print(`<span class="e">${esc(e.message)}</span>`);else{print('<span class="e">Error interno del simulador.</span>');console.error(e)}}
+  drawPrompt();save();renderLab();
+}
+
+/* ---------- labs ---------- */
+const H='/home/estudiante';
+const has=p=>!!S.fs[p];
+const LABS=[
+ {n:'1. Primeros pasos',i:'Conoce dónde estás, quién eres y qué sistema estás usando.',s:[
+  {t:'Muestra en qué directorio estás.',h:'pwd',ok:()=>S.did.pwd},
+  {t:'Lista los archivos de tu carpeta personal en formato largo.',h:'ls -l',ok:()=>S.did.lsl},
+  {t:'Lee el archivo de bienvenida.',h:'cat bienvenida.txt',ok:()=>S.did.cat},
+  {t:'Averigua la versión exacta de RHEL leyendo /etc/redhat-release.',h:'cat /etc/redhat-release',ok:()=>S.hist.some(h=>h.includes('redhat-release'))},
+  {t:'Consulta tu usuario y tus grupos. Fíjate en el grupo wheel: es el que permite usar sudo.',h:'id',ok:()=>S.did.id}]},
+ {n:'2. Archivos y directorios',i:'Crea, escribe, copia y busca archivos desde la terminal.',s:[
+  {t:'Crea el directorio ~/proyectos/web.',h:'mkdir -p ~/proyectos/web',ok:()=>has(H+'/proyectos/web')},
+  {t:'Escribe "Hola RHEL" en ~/proyectos/web/index.html.',h:'echo "Hola RHEL" > ~/proyectos/web/index.html',ok:()=>(S.fs[H+'/proyectos/web/index.html']?.c||'').includes('Hola RHEL')},
+  {t:'Haz una copia llamada index.bak en el mismo directorio.',h:'cp ~/proyectos/web/index.html ~/proyectos/web/index.bak',ok:()=>has(H+'/proyectos/web/index.bak')},
+  {t:'Filtra los servidores de producción de Documentos/servidores.txt.',h:'grep produccion Documentos/servidores.txt',ok:()=>S.hist.some(h=>/grep .*produccion/.test(h))},
+  {t:'Cuenta cuántos servidores hay en total con una tubería.',h:'cat Documentos/servidores.txt | wc -l',ok:()=>S.hist.some(h=>/\|\s*wc/.test(h))}]},
+ {n:'3. Usuarios y grupos',i:'Administra cuentas como lo pide el RHCSA. Necesitas sudo.',s:[
+  {t:'Crea el grupo devops.',h:'sudo groupadd devops',ok:()=>'devops' in S.groups},
+  {t:'Crea la usuaria ana con devops como grupo secundario.',h:'sudo useradd -G devops ana',ok:()=>S.users.ana?.groups.includes('devops')},
+  {t:'Asigna una contraseña a ana.',h:'sudo passwd ana',ok:()=>S.users.ana?.pw},
+  {t:'Crea el usuario luis y luego agrégalo a devops con usermod.',h:'sudo useradd luis',ok:()=>S.users.luis?.groups.includes('devops'),h2:'sudo usermod -aG devops luis'},
+  {t:'Confirma los miembros del grupo en /etc/group.',h:'grep devops /etc/group',ok:()=>S.hist.some(h=>h.includes('/etc/group'))}]},
+ {n:'4. Permisos y propietarios',i:'Controla quién lee, escribe y ejecuta. r=4, w=2, x=1.',s:[
+  {t:'Crea el directorio compartido /srv/equipo.',h:'sudo mkdir /srv/equipo',ok:()=>has('/srv/equipo')},
+  {t:'Haz que pertenezca al usuario root y al grupo devops.',h:'sudo chown root:devops /srv/equipo',ok:()=>S.fs['/srv/equipo']?.g==='devops'},
+  {t:'Permisos 770: dueño y grupo todo, el resto nada.',h:'sudo chmod 770 /srv/equipo',ok:()=>S.fs['/srv/equipo']?.m==='770'},
+  {t:'Crea ~/backup.sh y dale permiso de ejecución a su dueño.',h:'touch ~/backup.sh',h2:'chmod u+x ~/backup.sh',ok:()=>/^[1357]/.test(S.fs[H+'/backup.sh']?.m||'')},
+  {t:'Comprueba el resultado con ls -l.',h:'ls -l /srv',ok:()=>S.hist.some(h=>/ls -l\S* \/srv/.test(h))}]},
+ {n:'5. Paquetes con dnf',i:'Instala software desde los repositorios de RHEL.',s:[
+  {t:'Mira qué repositorios tienes habilitados.',h:'dnf repolist',ok:()=>S.hist.some(h=>/(dnf|yum) repolist/.test(h))},
+  {t:'Busca paquetes relacionados con "web".',h:'dnf search web',ok:()=>S.hist.some(h=>/(dnf|yum) search/.test(h))},
+  {t:'Instala el servidor web Apache (httpd).',h:'sudo dnf install -y httpd',ok:()=>S.pk.httpd},
+  {t:'Instala tree y úsalo para ver tu carpeta personal.',h:'sudo dnf install -y tree',h2:'tree ~',ok:()=>S.pk.tree&&S.did.tree},
+  {t:'Verifica con rpm que httpd está instalado.',h:'rpm -q httpd',ok:()=>S.hist.some(h=>/rpm -q\s+httpd/.test(h))}]},
+ {n:'6. Servicios con systemd',i:'Arranca servicios ahora y haz que inicien al encender el equipo.',s:[
+  {t:'Revisa el estado de sshd.',h:'systemctl status sshd',ok:()=>S.hist.some(h=>/systemctl status sshd/.test(h))},
+  {t:'Arranca y habilita httpd en un solo comando (requiere el lab 5).',h:'sudo systemctl enable --now httpd',ok:()=>S.svc.httpd?.ac&&S.svc.httpd?.en},
+  {t:'Publica una página: escribe en /var/www/html/index.html.',h:'echo "Mi servidor RHEL" | sudo tee /var/www/html/index.html',h2:'sudo echo "Mi servidor RHEL" > /var/www/html/index.html',ok:()=>!!S.fs['/var/www/html/index.html']?.c},
+  {t:'Confirma con is-enabled que arrancará al reiniciar.',h:'systemctl is-enabled httpd',ok:()=>S.hist.some(h=>/is-enabled httpd/.test(h))},
+  {t:'Lee los registros de httpd.',h:'journalctl -u httpd',ok:()=>S.hist.some(h=>/journalctl -u httpd/.test(h))}]},
+ {n:'7. Firewall con firewalld',i:'Abre servicios de forma temporal y permanente.',s:[
+  {t:'Revisa la configuración actual de la zona.',h:'sudo firewall-cmd --list-all',ok:()=>S.hist.some(h=>/firewall-cmd --list-all/.test(h))},
+  {t:'Permite http de forma permanente.',h:'sudo firewall-cmd --permanent --add-service=http',ok:()=>S.fw.perm.includes('http')},
+  {t:'Abre el puerto 8080/tcp de forma permanente.',h:'sudo firewall-cmd --permanent --add-port=8080/tcp',ok:()=>S.fw.pperm.includes('8080/tcp')},
+  {t:'Recarga para aplicar lo permanente.',h:'sudo firewall-cmd --reload',ok:()=>S.fw.run.includes('http')&&S.fw.prun.includes('8080/tcp')}]},
+ {n:'8. SELinux',i:'La capa de seguridad obligatoria de RHEL. Nunca la desactives en producción.',s:[
+  {t:'Consulta el modo actual.',h:'getenforce',ok:()=>S.did.getenforce},
+  {t:'Pásalo a Permissive temporalmente.',h:'sudo setenforce 0',ok:()=>S.se.mode==='Permissive'||S.se.wasP},
+  {t:'Vuelve a Enforcing.',h:'sudo setenforce 1',ok:()=>S.se.wasP&&S.se.mode==='Enforcing'},
+  {t:'Mira el contexto SELinux de /var/www/html.',h:'ls -Z /var/www',ok:()=>S.hist.some(h=>/ls -\w*Z/.test(h))},
+  {t:'Permite a Apache conectarse a la red de forma permanente.',h:'sudo setsebool -P httpd_can_network_connect on',ok:()=>S.se.pb?.httpd_can_network_connect===1}]},
+];
+const tee=(a,inp)=>{const ap=a.includes('-a');for(const f of a.filter(x=>!x.startsWith('-')))writeFile(norm(f),(inp||'')+'\n',ap);return inp};C.tee=tee;MAN.tee='Escribe la entrada en un archivo y en pantalla. Útil con sudo: echo hola | sudo tee archivo';
+
+const labSel=$('lab');labSel.innerHTML=LABS.map((l,i)=>`<option value="${i}">${esc(l.n)}</option>`).join('');
+function renderLab(){
+  if(S.se.mode==='Permissive')S.se.wasP=1;
+  const L=LABS[S.lab];labSel.value=S.lab;$('intro').textContent=L.i;
+  $('steps').innerHTML=L.s.map((s,i)=>{const d=!!s.ok();return `<li class="st${d?' done':''}"><span class="ck" aria-label="${d?'hecho':'pendiente'}">${d?'✓':''}</span><div class="tx"><p>${esc(s.t)}</p><button class="hint" type="button" data-c="${esc(s.h)}">Usar: <code>${esc(s.h)}</code></button>${s.h2?`<button class="hint" type="button" data-c="${esc(s.h2)}">Luego: <code>${esc(s.h2)}</code></button>`:''}</div></li>`}).join('');
+  let tot=0,ok=0;LABS.forEach(l=>l.s.forEach(s=>{tot++;if(s.ok())ok++}));const pc=Math.round(ok/tot*100);$('bar').style.width=pc+'%';$('pct').textContent=pc+'%';
+  $('prev').disabled=S.lab===0;$('next').disabled=S.lab===LABS.length-1;
+}
+$('steps').addEventListener('click',e=>{const b=e.target.closest('.hint');if(!b)return;cmd.value=b.dataset.c;cmd.focus()});
+labSel.addEventListener('change',()=>{S.lab=+labSel.value;save();renderLab()});
+$('prev').addEventListener('click',()=>{if(S.lab>0){S.lab--;save();renderLab()}});
+$('next').addEventListener('click',()=>{if(S.lab<LABS.length-1){S.lab++;save();renderLab()}});
+
+/* cheat sheet */
+const CHEAT=[['dnf install -y paquete','Instala software y sus dependencias'],['systemctl enable --now servicio','Arranca un servicio y lo deja activo al reiniciar'],['firewall-cmd --permanent --add-service=http','Abre un servicio en el firewall (luego --reload)'],['useradd -G grupo usuario','Crea un usuario con grupo secundario'],['chmod 750 dir / chown u:g dir','Permisos y propietarios'],['getenforce / setenforce 1','Consulta y cambia el modo de SELinux'],['setsebool -P booleano on','Cambia un booleano de SELinux de forma permanente'],['journalctl -u servicio','Registros de un servicio'],['hostnamectl set-hostname nombre','Cambia el nombre del equipo'],['grep patrón archivo | wc -l','Filtra y cuenta líneas con una tubería']];
+$('cheat').innerHTML=CHEAT.map(([c,d])=>`<tr><td>${esc(c)}</td><td>${esc(d)}</td></tr>`).join('');
+
+/* input */
+let hi=-1;
+cmd.addEventListener('keydown',e=>{
+  if(e.key==='Enter'){const v=cmd.value;cmd.value='';hi=-1;exec(v);term.scrollTop=term.scrollHeight}
+  else if(e.key==='ArrowUp'){e.preventDefault();if(!S.hist.length)return;hi=hi<0?S.hist.length-1:Math.max(0,hi-1);cmd.value=S.hist[hi]}
+  else if(e.key==='ArrowDown'){e.preventDefault();if(hi<0)return;hi++;if(hi>=S.hist.length){hi=-1;cmd.value=''}else cmd.value=S.hist[hi]}
+  else if(e.key==='Tab'){e.preventDefault();const v=cmd.value;const parts=v.split(' ');const last=parts.pop();let opts;
+    if(!parts.length)opts=Object.keys(C).filter(k=>k.startsWith(last));
+    else{const dir=last.includes('/')?last.slice(0,last.lastIndexOf('/')+1):'';const P=norm(dir||'.');opts=(node(P)?.t==='d'?kids(P):[]).filter(k=>k.startsWith(last.slice(dir.length))).map(k=>dir+k+(S.fs[(P==='/'?'':P)+'/'+k]?.t==='d'?'/':''))}
+    if(opts.length===1)cmd.value=[...parts,opts[0]].join(' ')+(opts[0].endsWith('/')?'':' ');else if(opts.length>1){print(`<span class="pr${S.root?' root':''}">${esc(prompt())}</span> ${esc(v)}`);print(esc(opts.join('  ')));term.scrollTop=term.scrollHeight}}
+  else if(e.key==='l'&&e.ctrlKey){e.preventDefault();C.clear()}
+});
+term.addEventListener('click',()=>{if(!getSelection().toString())cmd.focus({preventScroll:true})});
+$('clr').addEventListener('click',()=>{C.clear();save();cmd.focus()});
+let armed=0;
+$('rst').addEventListener('click',()=>{const b=$('rst');if(!armed){armed=1;b.textContent='¿Seguro? Borra todo';setTimeout(()=>{armed=0;b.textContent='Reiniciar PC'},3000);return}
+  armed=0;b.textContent='Reiniciar PC';S=fresh();out.innerHTML='';boot();save();renderLab()});
+
+function boot(){
+  print('<span class="m">Red Hat Enterprise Linux 9.4 (Plow) — simulador educativo\nKernel 5.14.0-427.13.1.el9_4.x86_64 on an x86_64</span>\n');
+  print('Último inicio de sesión: '+new Date().toLocaleDateString('es')+' desde 192.168.122.1');
+  print('Escribe <span class="g">help</span> para ver los comandos. Empieza con el laboratorio 1.\n');
+}
+function start(d){
+  if(d&&d.fs)S=d;
+  out.innerHTML='';if(S.lines.length)S.lines.forEach(h=>{const x=document.createElement('div');x.innerHTML=h;out.appendChild(x)});else boot();
+  drawPrompt();renderLab();term.scrollTop=term.scrollHeight;
+}
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
