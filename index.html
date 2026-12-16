@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Laboratorio RHEL</title>
-<meta name="claude:search" content="Una PC virtual en el navegador para aprender Linux al estilo Red Hat Enterprise Linux: una terminal simulada con sistema de archivos, usuarios, dnf, systemctl, firewalld y SELinux. A la derecha hay laboratorios guiados en español que se marcan solos al completar cada paso. Al entrar se pide el nombre del estudiante para llevar un registro de avance. Parece una consola oscura junto a un cuaderno de ejercicios, similar a un entorno de práctica para el examen RHCSA.">
+<meta name="claude:search" content="Una PC virtual en el navegador para aprender Linux al estilo Red Hat Enterprise Linux: una terminal simulada con sistema de archivos, usuarios, dnf, systemctl, firewalld, SELinux, LVM, cron y Podman. A la derecha hay laboratorios guiados en español que se marcan solos al completar cada paso. Al entrar se pide el nombre del estudiante para llevar un registro de avance. Parece una consola oscura junto a un cuaderno de ejercicios, similar a un entorno de práctica para el examen RHCSA.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;700&family=Red+Hat+Mono:wght@400;600&display=swap">
 <style>
@@ -150,6 +150,9 @@ const CATALOG={
   curl:{v:'7.76.1-29.el9',d:'Cliente de URLs',base:1},
   chrony:{v:'4.5-1.el9',d:'Sincronización de hora',svc:'chronyd',base:1},
   firewalld:{v:'1.3.4-1.el9',d:'Firewall dinámico',svc:'firewalld',base:1},
+  cronie:{v:'1.5.7-11.el9',d:'Demonio cron para tareas programadas',svc:'crond',base:1},
+  lvm2:{v:'2.03.23-2.el9',d:'Herramientas de LVM',base:1},
+  'xfsprogs':{v:'6.3.0-1.el9',d:'Utilidades del sistema de archivos XFS',base:1},
   'openssh-server':{v:'8.7p1-38.el9',d:'Servidor SSH',svc:'sshd',base:1},
   python3:{v:'3.9.18-3.el9',d:'Intérprete Python 3',base:1},
   bash:{v:'5.1.8-9.el9',d:'Shell Bash',base:1},
@@ -161,7 +164,8 @@ function fresh(){
   const f=(c,o='root',m='644')=>({t:'f',c,o,g:o,m});
   const d=(o='root',m='755')=>({t:'d',o,g:o,m});
   const fs={
-    '/':d(),'/etc':d(),'/home':d(),'/root':d('root','550'),'/tmp':d('root','1777'),'/var':d(),'/var/log':d(),'/usr':d(),'/usr/bin':d(),'/opt':d(),'/srv':d(),
+    '/':d(),'/etc':d(),'/home':d(),'/root':d('root','550'),'/tmp':d('root','1777'),'/var':d(),'/var/log':d(),'/usr':d(),'/usr/bin':d(),'/opt':d(),'/srv':d(),'/mnt':d(),'/etc/cron.d':d(),
+    '/etc/crontab':f('SHELL=/bin/bash\nPATH=/sbin:/bin:/usr/sbin:/usr/bin\n\n# .---------------- minuto (0 - 59)\n# |  .------------- hora (0 - 23)\n# |  |  .---------- día del mes (1 - 31)\n# |  |  |  .------- mes (1 - 12)\n# |  |  |  |  .---- día de la semana (0 - 6, domingo = 0)\n# |  |  |  |  |\n# *  *  *  *  * usuario  comando\n'),
     '/etc/redhat-release':f('Red Hat Enterprise Linux release 9.4 (Plow)\n'),
     '/etc/os-release':f('NAME="Red Hat Enterprise Linux"\nVERSION="9.4 (Plow)"\nID="rhel"\nID_LIKE="fedora"\nVERSION_ID="9.4"\nPRETTY_NAME="Red Hat Enterprise Linux 9.4 (Plow)"\n'),
     '/etc/hosts':f('127.0.0.1   localhost localhost.localdomain\n::1         localhost localhost.localdomain\n192.168.122.10 rhel9.lab.local rhel9\n'),
@@ -178,15 +182,18 @@ function fresh(){
   return {fs,cwd:'/home/estudiante',root:false,host:'rhel9.lab.local',
     users:{root:{uid:0,groups:['root'],home:'/root',pw:1},estudiante:{uid:1000,groups:['estudiante','wheel'],home:'/home/estudiante',pw:1}},
     groups:{root:0,wheel:10,apache:48,estudiante:1000},
-    pk,svc:{sshd:{en:1,ac:1},firewalld:{en:1,ac:1},chronyd:{en:1,ac:1}},
+    pk,svc:{sshd:{en:1,ac:1},firewalld:{en:1,ac:1},chronyd:{en:1,ac:1},crond:{en:1,ac:1}},
+    lvm:{pv:[],vg:{},lv:{}},mounts:{},cron:{},pod:{img:[],ctr:{}},
     fw:{run:['ssh','dhcpv6-client','cockpit'],perm:['ssh','dhcpv6-client','cockpit'],prun:[],pperm:[]},
     se:{mode:'Enforcing',cfg:'enforcing',b:{httpd_can_network_connect:0,httpd_enable_homedirs:0,ftpd_anon_write:0}},
-    did:{},hist:[],lab:0,lines:[]};
+    did:{},done:{},hist:[],lab:0,lines:[]};
 }
 
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.fs)S=fresh();
+{const fr=fresh();for(const k in fr)if(!(k in S))S[k]=fr[k];for(const k of ['/mnt','/etc/cron.d','/etc/crontab'])if(!S.fs[k])S.fs[k]=fr.fs[k];
+ for(const k of ['cronie','lvm2','xfsprogs'])S.pk[k]=1;if(!S.svc.crond)S.svc.crond={en:1,ac:1}}
 
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 
@@ -398,7 +405,7 @@ C.setsebool=a=>{needRoot('setsebool');const p=a.filter(x=>x!=='-P');if(p.length<
 /* system */
 C.hostnamectl=a=>{if(a[0]==='set-hostname'){needRoot('hostnamectl');if(!a[1])err('Uso: hostnamectl set-hostname NOMBRE');S.host=a[1];return null}
   return ` Static hostname: ${S.host}\n       Icon name: computer-vm\n         Chassis: vm\n  Virtualization: kvm\nOperating System: Red Hat Enterprise Linux 9.4 (Plow)\n     CPE OS Name: cpe:/o:redhat:enterprise_linux:9::baseos\n          Kernel: Linux 5.14.0-427.13.1.el9_4.x86_64\n    Architecture: x86-64`};
-C.df=()=>'S.ficheros               Tamaño Usados  Disp Uso% Montado en\n/dev/mapper/rhel-root     17G   2,9G   15G  17% /\n/dev/vda1               1014M   284M  731M  28% /boot\ntmpfs                    1,6G      0  1,6G   0% /dev/shm';
+C.df=()=>'S.ficheros               Tamaño Usados  Disp Uso% Montado en\n/dev/mapper/rhel-root     17G   2,9G   15G  17% /\n/dev/vda1               1014M   284M  731M  28% /boot\ntmpfs                    1,6G      0  1,6G   0% /dev/shm'+Object.entries(S.mounts).map(([k,mp])=>{const l=S.lvm.lv[k];const z=l?(l.fsz||l.size):0;return `\n/dev/mapper/${k.replace('/','-').padEnd(15)}${(gb(z)).padStart(6)}    47M  ${gb(z-0.05).padStart(4)}   2% ${mp}`}).join('');
 C.free=()=>'               total     usado     libre  compartido  búf/caché   disponible\nMem:           3,6Gi     612Mi     2,4Gi        16Mi       812Mi        2,8Gi\nInter:         2,0Gi        0B     2,0Gi';
 C.ps=()=>'USER         PID %CPU %MEM COMMAND\nroot           1  0.0  0.4 /usr/lib/systemd/systemd\n'+Object.keys(S.svc).filter(s=>S.svc[s].ac).map((s,i)=>`root        ${String(700+i*37).padStart(4)}  0.0  0.3 /usr/sbin/${s}`).join('\n')+`\nestudiante  2210  0.0  0.1 -bash\nestudiante  2290  0.0  0.1 ps aux`;
 C.ip=a=>{if(!a.length||!/^(a|addr|address|link|r|route)$/.test(a[0]))err('Uso: ip a | ip route');if(/^r/.test(a[0]))return 'default via 192.168.122.1 dev enp1s0 proto dhcp metric 100\n192.168.122.0/24 dev enp1s0 proto kernel scope link src 192.168.122.10';
@@ -408,6 +415,99 @@ C.ping=a=>{const h=a.filter(x=>!x.startsWith('-')&&!/^\d+$/.test(x))[0];if(!h)er
 C.su=a=>{if(a[0]&&a[0]!=='-'&&a[0]!=='root')err('su: en este laboratorio solo puedes cambiar a root');S.root=true;S.cwd='/root';return null};
 C.exit=()=>{if(!S.root)return {html:'<span class="m">Ya estás en tu sesión normal. (Para salir, cierra la pestaña.)</span>'};S.root=false;S.cwd='/home/estudiante';return 'logout'};
 
+/* ---------- discos y LVM ---------- */
+const DISKS={'/dev/vdb':5,'/dev/vdc':5};
+const gb=x=>(Math.round(x*100)/100).toString().replace('.',',')+'G';
+function size(v,c){const m=String(v||'').match(/^\+?(\d+(?:[.,]\d+)?)([MGT]?)$/i);if(!m)err(`${c}: tamaño inválido: «${v}». Usa por ejemplo 2G o 500M`);const n=parseFloat(m[1].replace(',','.'));const u=(m[2]||'M').toUpperCase();return u==='T'?n*1024:u==='G'?n:n/1024}
+function lvKey(d){let m=String(d).match(/^\/dev\/([\w.-]+)\/([\w.-]+)$/);if(m&&S.lvm.lv[m[1]+'/'+m[2]])return m[1]+'/'+m[2];m=String(d).match(/^\/dev\/mapper\/([\w.]+)-([\w.]+)$/);if(m&&S.lvm.lv[m[1]+'/'+m[2]])return m[1]+'/'+m[2];
+  m=String(d).match(/^UUID=(.+)$/);if(m){const k=Object.keys(S.lvm.lv).find(k=>S.lvm.lv[k].uuid===m[1]);if(k)return k}return null}
+const vgFree=v=>{const g=S.lvm.vg[v];return g.pvs.reduce((s,p)=>s+DISKS[p]-0.01,0)-Object.keys(S.lvm.lv).filter(k=>k.startsWith(v+'/')).reduce((s,k)=>s+S.lvm.lv[k].size,0)};
+const vgSize=v=>S.lvm.vg[v].pvs.reduce((s,p)=>s+DISKS[p]-0.01,0);
+const pvVg=p=>Object.keys(S.lvm.vg).find(v=>S.lvm.vg[v].pvs.includes(p));
+C.lsblk=a=>{const L=['NAME            MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS','vda             252:0    0   20G  0 disk','├─vda1          252:1    0    1G  0 part /boot','└─vda2          252:2    0   19G  0 part','  ├─rhel-root   253:0    0   17G  0 lvm  /','  └─rhel-swap   253:1    0    2G  0 lvm  [SWAP]'];
+  Object.keys(DISKS).forEach((d,i)=>{const n=base(d);L.push(`${n.padEnd(16)}252:${16*(i+1)}`.padEnd(25)+'0    5G  0 disk');const v=pvVg(d);if(v&&S.lvm.vg[v].pvs[0]===d){const ls=Object.keys(S.lvm.lv).filter(k=>k.startsWith(v+'/'));ls.forEach((k,j)=>{const nm=k.replace('/','-');L.push(`${(j===ls.length-1?'└─':'├─')+nm}`.padEnd(16)+`253:${2+j}`.padEnd(9)+'0 '+gb(S.lvm.lv[k].size).padStart(4)+'  0 lvm  '+(S.mounts[k]||''))})}});
+  return L.join('\n')};
+C.pvcreate=a=>{needRoot('pvcreate');if(!a.length)err('pvcreate: indica un disco, por ejemplo /dev/vdb');return a.map(d=>{if(!DISKS[d])err(`  No device found for ${d}. Discos libres: /dev/vdb y /dev/vdc (usa lsblk)`);if(S.lvm.pv.includes(d))err(`  Can't initialize physical volume "${d}" of volume group: ya es un volumen físico`);S.lvm.pv.push(d);return `  Physical volume "${d}" successfully created.`}).join('\n')};
+C.vgcreate=a=>{needRoot('vgcreate');const[v,...ds]=a;if(!v||!ds.length)err('Uso: vgcreate NOMBRE_VG /dev/vdb [/dev/vdc]');if(S.lvm.vg[v])err(`  A volume group called ${v} already exists.`);
+  for(const d of ds){if(!S.lvm.pv.includes(d))err(`  ${d} no es un volumen físico. Primero: pvcreate ${d}`);if(pvVg(d))err(`  Physical volume '${d}' is already in volume group '${pvVg(d)}'`)}S.lvm.vg[v]={pvs:ds};return `  Volume group "${v}" successfully created`};
+C.vgextend=a=>{needRoot('vgextend');const[v,...ds]=a;if(!S.lvm.vg[v])err(`  Volume group "${v}" not found`);for(const d of ds){if(!S.lvm.pv.includes(d))S.lvm.pv.push(d);if(pvVg(d))err(`  ${d} ya está en ${pvVg(d)}`);S.lvm.vg[v].pvs.push(d)}return `  Volume group "${v}" successfully extended`};
+C.lvcreate=a=>{needRoot('lvcreate');const g=k=>{const i=a.indexOf(k);return i>=0?a[i+1]:null};const n=g('-n'),L=g('-L'),l=g('-l');const v=a.filter((x,i)=>!x.startsWith('-')&&!['-n','-L','-l'].includes(a[i-1])).pop();
+  if(!n||!v||(!L&&!l))err('Uso: lvcreate -L 2G -n NOMBRE NOMBRE_VG   (o -l 100%FREE)');if(!S.lvm.vg[v])err(`  Volume group "${v}" not found`);if(S.lvm.lv[v+'/'+n])err(`  Logical Volume "${n}" already exists in volume group "${v}"`);
+  const free=vgFree(v);const z=l?(/100%FREE/i.test(l)?free:err('Usa -l 100%FREE o -L con tamaño')):size(L,'lvcreate');if(z>free+1e-9)err(`  Volume group "${v}" has insufficient free space. Libre: ${gb(free)}`);
+  S.lvm.lv[v+'/'+n]={size:z,fs:null};return `  Logical volume "${n}" created.`};
+C.lvextend=a=>{needRoot('lvextend');const i=a.indexOf('-L');const d=a.filter((x,j)=>!x.startsWith('-')&&j!==i+1).pop();const k=lvKey(d);if(!k)err(`  Volume group or logical volume not found: ${d}`);if(i<0)err('Uso: lvextend -L +1G -r /dev/VG/LV');
+  const lv=S.lvm.lv[k],v=k.split('/')[0];const want=a[i+1].startsWith('+')?lv.size+size(a[i+1],'lvextend'):size(a[i+1],'lvextend');if(want<=lv.size)err('  New size is not larger than the current size. Para reducir se usa lvreduce (XFS no se puede reducir).');
+  if(want-lv.size>vgFree(v)+1e-9)err(`  Insufficient free space: libres ${gb(vgFree(v))} en ${v}`);const old=lv.size;lv.size=want;const r=a.some(x=>/^-\w*r/.test(x)||x==='--resizefs');if(r)lv.fsz=want;
+  return `  Size of logical volume ${k} changed from ${gb(old)} to ${gb(want)}.\n  Logical volume ${k} successfully resized.`+(r&&lv.fs?`\nmeta-data=/dev/mapper/${k.replace('/','-')} isize=512\ndata blocks changed — sistema de archivos ${lv.fs} ampliado.`:'')};
+C.xfs_growfs=a=>{needRoot('xfs_growfs');const mp=norm(a[0]||'');const k=Object.keys(S.mounts).find(k=>S.mounts[k]===mp);if(!k)err(`xfs_growfs: ${a[0]} no es un sistema de archivos XFS montado`);S.lvm.lv[k].fsz=S.lvm.lv[k].size;return `data blocks changed to ${Math.round(S.lvm.lv[k].size*262144)}`};
+C.pvs=()=>'  PV         VG       Fmt  Attr PSize  PFree\n'+S.lvm.pv.map(p=>{const v=pvVg(p)||'';return `  ${p.padEnd(11)}${v.padEnd(9)}lvm2 a--  ${gb(DISKS[p]-0.01).padStart(6)} ${gb(v?Math.max(0,vgFree(v)/S.lvm.vg[v].pvs.length):DISKS[p]).padStart(6)}`}).join('\n');
+C.vgs=()=>'  VG       #PV #LV Attr   VSize  VFree\n  rhel       1   2 wz--n- 19,00G     0 \n'+Object.keys(S.lvm.vg).map(v=>`  ${v.padEnd(9)}${String(S.lvm.vg[v].pvs.length).padStart(3)} ${String(Object.keys(S.lvm.lv).filter(k=>k.startsWith(v+'/')).length).padStart(3)} wz--n- ${gb(vgSize(v)).padStart(6)} ${gb(vgFree(v)).padStart(6)}`).join('\n');
+C.lvs=()=>'  LV     VG       Attr       LSize\n  root   rhel     -wi-ao---- 17,00G\n  swap   rhel     -wi-ao----  2,00G\n'+Object.keys(S.lvm.lv).map(k=>{const[v,n]=k.split('/');return `  ${n.padEnd(7)}${v.padEnd(9)}-wi-${S.mounts[k]?'ao':'a-'}---- ${gb(S.lvm.lv[k].size).padStart(6)}`}).join('\n');
+C.pvdisplay=C.pvs;C.vgdisplay=C.vgs;C.lvdisplay=C.lvs;
+function mkfs(t,a){needRoot('mkfs');const d=a.filter(x=>!x.startsWith('-')).pop();const k=lvKey(d);if(!k){if(DISKS[d])err(`mkfs: en este laboratorio crea el sistema de archivos sobre un volumen lógico, no sobre ${d}`);err(`mkfs: ${d}: No existe el dispositivo`)}
+  if(S.mounts[k])err(`mkfs.${t}: ${d} está montado; desmóntalo primero`);const lv=S.lvm.lv[k];lv.fs=t;lv.fsz=lv.size;lv.uuid=([8,4,4,4,12].map(n=>Array.from({length:n},()=>'0123456789abcdef'[Math.random()*16|0]).join('')).join('-'));
+  return t==='xfs'?`meta-data=${d}  isize=512    agcount=4, agsize=${Math.round(lv.size*65536)} blks\ndata     =                       bsize=4096   blocks=${Math.round(lv.size*262144)}\nnaming   =version 2              bsize=4096\nlog      =internal log           bsize=4096\nDiscarding blocks...Done.`:`mke2fs 1.46.5\nCreando sistema de ficheros con ${Math.round(lv.size*262144)} bloques de 4k\nEscribiendo las tablas de nodos-i: hecho\nCreando el fichero de transacciones: hecho`}
+C['mkfs.xfs']=a=>mkfs('xfs',a);C['mkfs.ext4']=a=>mkfs('ext4',a);C.mkfs=a=>{const i=a.indexOf('-t');if(i<0)err('Uso: mkfs -t xfs /dev/VG/LV  (o mkfs.xfs)');return mkfs(a[i+1],a.filter((_,j)=>j!==i&&j!==i+1))};
+C.blkid=()=>'/dev/vda1: UUID="4a2e-boot" TYPE="xfs"\n/dev/mapper/rhel-root: UUID="8f1c-root" TYPE="xfs"'+Object.keys(S.lvm.lv).filter(k=>S.lvm.lv[k].fs).map(k=>`\n/dev/mapper/${k.replace('/','-')}: UUID="${S.lvm.lv[k].uuid}" TYPE="${S.lvm.lv[k].fs}"`).join('');
+function doMount(d,mp){const k=lvKey(d);if(!k)err(`mount: ${d}: el dispositivo no existe`);const lv=S.lvm.lv[k];if(!lv.fs)err(`mount: ${mp}: tipo de sistema de archivos incorrecto en ${d}. ¿Olvidaste mkfs.xfs?`);const P=norm(mp);if(!S.fs[P]||S.fs[P].t!=='d')err(`mount: ${mp}: el punto de montaje no existe. Créalo con mkdir -p ${mp}`);
+  if(S.mounts[k]===P)return;if(Object.values(S.mounts).includes(P))err(`mount: ${mp}: ya hay algo montado ahí`);S.mounts[k]=P}
+C.mount=a=>{if(!a.length)return 'proc on /proc type proc (rw,nosuid,nodev,noexec)\n/dev/mapper/rhel-root on / type xfs (rw,relatime,seclabel)\n/dev/vda1 on /boot type xfs (rw,relatime,seclabel)'+Object.entries(S.mounts).map(([k,m])=>`\n/dev/mapper/${k.replace('/','-')} on ${m} type ${S.lvm.lv[k].fs} (rw,relatime,seclabel)`).join('');
+  needRoot('mount');if(a[0]==='-a'){S.did.mounta=1;for(const l of S.fs['/etc/fstab'].c.split('\n')){const f=l.trim().split(/\s+/);if(f.length<4||l.trim().startsWith('#')||/^UUID=[0-9a-f]{4}-|swap/.test(f[0]+f[2]))continue;if(!lvKey(f[0]))err(`mount: ${f[1]}: no se encuentra el dispositivo especial ${f[0]} (revisa /etc/fstab)`);doMount(f[0],f[1])}return null}
+  const p=a.filter(x=>!x.startsWith('-')&&!/^(xfs|ext4)$/.test(x));if(p.length<2)err('Uso: mount /dev/VG/LV /punto/de/montaje   o   mount -a');doMount(p[0],p[1]);return null};
+C.umount=a=>{needRoot('umount');const x=a[0];const P=norm(x||'');const k=lvKey(x)||Object.keys(S.mounts).find(k=>S.mounts[k]===P);if(!k||!S.mounts[k])err(`umount: ${x}: no está montado`);if(S.cwd===S.mounts[k]||S.cwd.startsWith(S.mounts[k]+'/'))err(`umount: ${S.mounts[k]}: el destino está ocupado (sal del directorio con cd)`);delete S.mounts[k];return null};
+
+/* ---------- cron ---------- */
+const CF=/^(\*|\d+(-\d+)?)(\/\d+)?(,(\d+(-\d+)?)(\/\d+)?)*$/;
+function cronCheck(t,sys){const bad=[];t.split('\n').forEach((l,i)=>{l=l.trim();if(!l||l.startsWith('#')||/^\w+=/.test(l))return;const f=l.split(/\s+/);const n=sys?7:6;const R=[[0,59],[0,23],[1,31],[1,12],[0,7]];if(f.length<n||!f.slice(0,5).every((x,j)=>CF.test(x)&&(x.match(/\d+/g)||[]).every((v,q,arr)=>/\/\d+$/.test(x)&&q===arr.length-1?+v>0:+v>=R[j][0]&&+v<=R[j][1]))||(sys&&!S.users[f[5]]))bad.push(i+1)});return bad}
+C.crontab=(a,inp)=>{let u=me();const i=a.indexOf('-u');if(i>=0){if(!S.root)err('crontab: solo root puede usar -u');u=a[i+1];if(!S.users[u])err(`crontab: el usuario «${u}» no existe`);a=a.filter((_,j)=>j!==i&&j!==i+1)}
+  if(a.includes('-l')){const c=S.cron[u];if(!c)err(`no crontab for ${u}`);if(u==='estudiante')S.did.cronl=1;return c.replace(/\n$/,'')}
+  if(a.includes('-r')){delete S.cron[u];return null}
+  if(a.includes('-e'))return {html:'<span class="w">El simulador no abre el editor de crontab -e.</span>\nInstala tareas así:  echo "30 2 * * 1-5 /home/estudiante/backup.sh" | crontab -\no guarda las líneas en un archivo y ejecuta:  crontab archivo'};
+  const src=a[0];if(!src)err('Uso: crontab -l | crontab -r | crontab ARCHIVO | ... | crontab -');const t=src==='-'?(inp||''):readF(src,'crontab');
+  const bad=cronCheck(t,false);if(bad.length)err(`"-":${bad[0]}: valor fuera de rango o campo inválido\nerrors in crontab file, can't install.\nRecuerda: minuto hora día-mes mes día-semana comando`);S.cron[u]=t.endsWith('\n')?t:t+'\n';return null};
+
+/* ---------- podman ---------- */
+const REG='registry.access.redhat.com/';
+const IMGS={'ubi9/ubi':{id:'8d2a5c3f91e0',sz:'217 MB',d:'Imagen base Universal Base Image 9'},'ubi9/httpd-24':{id:'4f7b2e1c6a38',sz:'372 MB',d:'Apache HTTP Server 2.4 sobre UBI 9',port:8080},'ubi9/nginx-122':{id:'b91e0d7a2c55',sz:'331 MB',d:'Nginx 1.22 sobre UBI 9',port:8080},'ubi9/python-311':{id:'e3c8a1f7d204',sz:'934 MB',d:'Python 3.11 sobre UBI 9'},'ubi9/mariadb-105':{id:'71ac4e9b3d16',sz:'512 MB',d:'MariaDB 10.5 sobre UBI 9',port:3306}};
+const imgName=x=>{x=String(x||'').replace(/^registry\.access\.redhat\.com\//,'').replace(/:latest$/,'');return IMGS[x]?x:null};
+const needPod=()=>{if(!S.pk.podman)err('bash: podman: orden no encontrada... Instálalo con: sudo dnf install -y podman')};
+function pull(n,c){const k=imgName(n);if(!k)err(`Error: ${n}: imagen no encontrada. Usa nombres completos, por ejemplo ${REG}ubi9/httpd-24 (prueba: podman search httpd)`);if(S.pod.img.includes(k))return '';S.pod.img.push(k);
+  return `Trying to pull ${REG}${k}:latest...\nGetting image source signatures\nChecking if image destination supports signatures\nCopying blob sha256:${IMGS[k].id}a1b2 done\nCopying config sha256:${IMGS[k].id}9f00 done\nWriting manifest to image destination\nStoring signatures\n${IMGS[k].id}9f00c1d2e3f4a5b6\n`}
+function inCtr(cmd){const c=cmd.join(' ');if(!c)return '';if(/cat \/etc\/redhat-release/.test(c))return 'Red Hat Enterprise Linux release 9.4 (Plow)';if(/cat \/etc\/os-release/.test(c))return 'NAME="Red Hat Enterprise Linux"\nVERSION="9.4 (Plow)"';if(c==='whoami')return 'default';if(c==='id')return 'uid=1001(default) gid=0(root) grupos=0(root)';if(c==='hostname')return Math.random().toString(16).slice(2,14);
+  if(/^ps/.test(c))return '    PID TTY          TIME CMD\n      1 ?        00:00:00 httpd\n     42 ?        00:00:00 ps';if(/^ls/.test(c))return 'bin  boot  dev  etc  home  lib  lib64  opt  proc  root  run  sbin  srv  sys  tmp  usr  var';if(/^echo /.test(c))return c.slice(5);if(/^(bash|sh)$/.test(c))return '(el simulador no abre una shell interactiva dentro del contenedor; ejecuta un comando concreto)';return `${cmd[0]}: el simulador no implementa este comando dentro del contenedor`}
+C.podman=(a,inp)=>{needPod();const sub=a[0],r=a.slice(1);const P=S.pod;
+  if(!sub||sub==='help')return 'Uso: podman search | pull | images | run | ps | logs | exec | stop | start | rm | rmi | version';
+  if(sub==='version'||sub==='--version')return 'Client:       Podman Engine\nVersion:      4.9.4-rhel\nAPI Version:  4.9.4\nGo Version:   go1.21.9 (Red Hat 1.21.9-2.el9)\nOS/Arch:      linux/amd64';
+  if(sub==='info')return `host:\n  arch: amd64\n  os: linux\n  security:\n    rootless: ${!S.root}\n    selinuxEnabled: true\nstore:\n  graphRoot: ${S.root?'/var/lib/containers/storage':'/home/estudiante/.local/share/containers/storage'}`;
+  if(sub==='search'){const q=(r[0]||'').toLowerCase();const m=Object.keys(IMGS).filter(k=>k.includes(q)||IMGS[k].d.toLowerCase().includes(q));S.did.podsearch=1;return m.length?'NAME                                                DESCRIPTION\n'+m.map(k=>`${(REG+k).padEnd(52)}${IMGS[k].d}`).join('\n'):'No se encontraron imágenes.'}
+  if(sub==='pull')return pull(r[0],'pull').replace(/\n$/,'')||`La imagen ${r[0]} ya está descargada.`;
+  if(sub==='images')return 'REPOSITORY                                     TAG         IMAGE ID      CREATED      SIZE\n'+P.img.map(k=>`${(REG+k).padEnd(47)}latest      ${IMGS[k].id}  2 weeks ago  ${IMGS[k].sz}`).join('\n');
+  if(sub==='rmi'){const k=imgName(r.filter(x=>!x.startsWith('-'))[0]);if(!k||!P.img.includes(k))err(`Error: ${r[0]}: imagen no encontrada`);if(Object.values(P.ctr).some(c=>c.img===k))err(`Error: la imagen está en uso por un contenedor. Elimina el contenedor primero (podman rm)`);P.img=P.img.filter(x=>x!==k);return `Untagged: ${REG}${k}:latest\nDeleted: ${IMGS[k].id}`}
+  if(sub==='run'){let d=false,name=null,ports=[],rm=false,i=0;const rest=[];
+    for(;i<r.length;i++){const x=r[i];if(x==='-d'||x==='--detach')d=true;else if(/^-(it|ti|i|t)$/.test(x));else if(x==='--rm')rm=true;else if(x==='--name')name=r[++i];else if(x.startsWith('--name='))name=x.slice(7);else if(x==='-p'||x==='--publish')ports.push(r[++i]);else if(/^-p\d/.test(x))ports.push(x.slice(2));else if(x==='-e'||x==='-v')i++;else if(x.startsWith('-'));else{rest.push(...r.slice(i));break}}
+    const img=rest[0];if(!img)err('Uso: podman run [-d] [--name NOMBRE] [-p 8080:8080] IMAGEN [COMANDO]');const k=imgName(img);
+    for(const pp of ports){const m=String(pp).match(/^(\d+):(\d+)$/);if(!m)err(`Error: formato de puerto inválido «${pp}». Usa PUERTO_HOST:PUERTO_CONTENEDOR, por ejemplo 8080:8080`);if(+m[1]<1024&&!S.root)err(`Error: rootlessport cannot expose privileged port ${m[1]}, you can add 'net.ipv4.ip_unprivileged_port_start=${m[1]}' to /etc/sysctl.conf.\nComo usuario normal usa un puerto de 1024 o mayor, por ejemplo -p 8080:8080`);
+      if(Object.values(P.ctr).some(c=>c.st==='running'&&c.ports.some(q=>q.split(':')[0]===m[1])))err(`Error: el puerto ${m[1]} ya está en uso por otro contenedor`)}
+    const pulled=pull(img);name=name||['feliz','valiente','tranquilo','curioso'][Math.random()*4|0]+'_'+['turing','hopper','torvalds','lovelace'][Math.random()*4|0];if(P.ctr[name])err(`Error: el nombre "${name}" ya lo usa otro contenedor. Bórralo con podman rm ${name} o elige otro --name`);
+    if(!d){const o=inCtr(rest.slice(1));if(!rm)P.ctr[name]={img:k||imgName(img),st:'exited',ports,id:Math.random().toString(16).slice(2,14)};return (pulled+o).replace(/\n$/,'')}
+    const id=Math.random().toString(16).slice(2,14)+Math.random().toString(16).slice(2,14);P.ctr[name]={img:imgName(img),st:'running',ports,id:id.slice(0,12)};return (pulled+id).replace(/\n$/,'')}
+  if(sub==='ps'){const all=r.includes('-a')||r.includes('--all');const list=Object.entries(P.ctr).filter(([,c])=>all||c.st==='running');S.did.podps=1;
+    return 'CONTAINER ID  IMAGE                                           STATUS              PORTS                   NAMES\n'+list.map(([n,c])=>`${c.id}  ${(REG+c.img+':latest').padEnd(48)}${(c.st==='running'?'Up 2 minutes':'Exited (0)').padEnd(20)}${c.ports.map(p=>'0.0.0.0:'+p.replace(':','->')+'/tcp').join(', ').padEnd(24)}${n}`).join('\n')}
+  const name=r.filter(x=>!x.startsWith('-'))[0];const c=P.ctr[name];
+  if(['stop','start','rm','logs','exec','restart','inspect'].includes(sub)&&!c)err(`Error: no container with name or ID "${name||''}" found: no such container`);
+  if(sub==='stop'){c.st='exited';return name}if(sub==='start'||sub==='restart'){c.st='running';return name}
+  if(sub==='rm'){if(c.st==='running'&&!r.includes('-f')&&!r.includes('--force'))err(`Error: cannot remove container ${c.id} as it is running - running or paused containers cannot be removed without force: container state improper\nDetenlo con podman stop ${name} o usa podman rm -f ${name}`);delete P.ctr[name];S.did.podrm=1;return c.id}
+  if(sub==='logs')return c.img.includes('httpd')?`=> sourcing 10-set-mpm.sh ...\n=> sourcing 20-copy-config.sh ...\nAH00558: httpd: Could not reliably determine the server's fully qualified domain name\n[mpm_event:notice] AH00489: Apache/2.4.57 (Red Hat Enterprise Linux) configured -- resuming normal operations`:'(sin registros)';
+  if(sub==='exec'){if(c.st!=='running')err(`Error: can only create exec sessions on running containers: container state improper`);const cm=r.slice(r.indexOf(name)+1).filter(x=>!/^-(it|ti|i|t)$/.test(x));S.did.podexec=1;return inCtr(cm)}
+  if(sub==='inspect')return JSON.stringify([{Id:c.id,Name:name,ImageName:REG+c.img+':latest',State:{Status:c.st},HostConfig:{PortBindings:c.ports}}],null,2);
+  err(`Error: comando desconocido «${sub}». Prueba podman help`)};
+C.curl=a=>{const u=a.filter(x=>!x.startsWith('-'))[0];if(!u)err('curl: prueba curl localhost:8080');const m=u.replace(/^https?:\/\//,'').match(/^(localhost|127\.0\.0\.1|rhel9[\w.]*)(?::(\d+))?/);if(!m)err(`curl: (6) Could not resolve host: ${u}  (este laboratorio no tiene salida a Internet)`);const port=m[2]||'80';
+  const ctr=Object.values(S.pod.ctr).find(c=>c.st==='running'&&c.ports.some(p=>p.split(':')[0]===port));if(ctr){S.did.curlpod=1;return ctr.img.includes('httpd')||ctr.img.includes('nginx')?'<!DOCTYPE html>\n<html><head><title>Test Page for the HTTP Server on Red Hat Enterprise Linux</title></head>\n<body><h1>Red Hat Enterprise Linux <strong>Test Page</strong></h1>\n<p>This page is used to test the proper operation of an HTTP server after it has been installed on a Red Hat Enterprise Linux system.</p></body></html>':'curl: (52) Empty reply from server'}
+  if(port==='80'&&S.svc.httpd?.ac){return (S.fs['/var/www/html/index.html']?.c||'<h1>Red Hat Enterprise Linux Test Page</h1>').replace(/\n$/,'')}
+  err(`curl: (7) Failed to connect to ${m[1]} port ${port} after 0 ms: Conexión rehusada`)};
+Object.assign(MAN,{lsblk:'Lista discos y particiones en árbol.',pvcreate:'Convierte un disco en volumen físico (PV) de LVM.',vgcreate:'Crea un grupo de volúmenes (VG) con uno o más PV.',vgextend:'Agrega un PV a un VG existente.',lvcreate:'Crea un volumen lógico: lvcreate -L 2G -n nombre vg',lvextend:'Amplía un volumen lógico; -r amplía también el sistema de archivos.',pvs:'Resumen de volúmenes físicos.',vgs:'Resumen de grupos de volúmenes.',lvs:'Resumen de volúmenes lógicos.','mkfs.xfs':'Crea un sistema de archivos XFS (el predeterminado en RHEL).','mkfs.ext4':'Crea un sistema de archivos ext4.',mount:'Monta un sistema de archivos. mount -a monta todo lo que está en /etc/fstab.',umount:'Desmonta un sistema de archivos.',blkid:'Muestra UUID y tipo de cada sistema de archivos.',xfs_growfs:'Amplía un XFS montado hasta ocupar todo el volumen.',
+  crontab:'Tareas programadas del usuario: crontab -l (listar), crontab archivo (instalar), crontab -r (borrar). Formato: minuto hora día-mes mes día-semana comando',podman:'Contenedores sin demonio y sin root: search, pull, images, run, ps, logs, exec, stop, rm.',curl:'Hace peticiones HTTP: curl localhost:8080'});
+
 /* ---------- run ---------- */
 function runOne(line,inp){const t=tok(line);if(!t.length)return null;let[c,...a]=t;
   if(c==='sudo'){if(a[0]==='-i'||(a[0]==='su'&&a[1]==='-')){S.did.sudo=1;return C.su(['-'])}if(!a.length)err('uso: sudo comando');S.did.sudo=1;const was=S.root;S.root=true;try{return runOne(a.map(x=>/\s/.test(x)?`"${x}"`:x).join(' '),inp)}finally{S.root=was}}
@@ -416,9 +516,14 @@ function runOne(line,inp){const t=tok(line);if(!t.length)return null;let[c,...a]
   if(!C[c]){if(['vim','vi','tree'].includes(c))return C[c](a,inp);err(`bash: ${c}: orden no encontrada`)}
   return C[c](a,inp)}
 const txt=r=>r==null?'':typeof r==='string'?r:(r.text!=null?r.text:r.html.replace(/<[^>]+>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&'));
+function splitSeq(s){const r=[];let cur='',q=null;for(let i=0;i<s.length;i++){const ch=s[i];if(q){if(ch===q)q=null;cur+=ch}else if(ch==='"'||ch==="'"){q=ch;cur+=ch}else if(ch===';'||(ch==='&'&&s[i+1]==='&')){r.push(cur);cur='';if(ch==='&')i++}else cur+=ch}r.push(cur);return r.map(x=>x.trim()).filter(Boolean)}
 function exec(raw){
   print(`<span class="pr${S.root?' root':''}">${esc(prompt())}</span> ${esc(raw)}`);
-  const line=raw.trim();if(!line)return;S.hist.push(line);if(S.hist.length>300)S.hist.shift();
+  const all=raw.trim();if(!all)return;S.hist.push(all);if(S.hist.length>300)S.hist.shift();
+  for(const line of splitSeq(all))if(!execOne(line))break;
+  drawPrompt();save();renderLab();
+}
+function execOne(line){
   try{
     let red=null;const m=line.match(/^(.*?)\s*(>>?)\s*(\S+)\s*$/);let body=line;
     if(m&&!/['"][^'"]*>[^'"]*['"]$/.test(line)){body=m[1];red={app:m[2]==='>>',p:norm(m[3])}}
@@ -426,8 +531,8 @@ function exec(raw){
     parts.forEach((p,i)=>{r=runOne(p.trim(),inp);if(i<parts.length-1)inp=txt(r)});
     if(red){const t=txt(r);const isS=line.trim().startsWith('sudo ');const was=S.root;if(isS)S.root=true;try{writeFile(red.p,t+(t?'\n':''),red.app)}finally{S.root=was}S.did.redirect=1}
     else if(r!=null){if(typeof r==='string'){if(r)print(esc(r))}else if(r.html)print(r.html)}
-  }catch(e){if(e instanceof E)print(`<span class="e">${esc(e.message)}</span>`);else{print('<span class="e">Error interno del simulador.</span>');console.error(e)}}
-  drawPrompt();save();renderLab();
+  }catch(e){if(e instanceof E)print(`<span class="e">${esc(e.message)}</span>`);else{print('<span class="e">Error interno del simulador.</span>');console.error(e)}return false}
+  return true;
 }
 
 /* ---------- labs ---------- */
@@ -481,15 +586,40 @@ const LABS=[
   {t:'Vuelve a Enforcing.',h:'sudo setenforce 1',ok:()=>S.se.wasP&&S.se.mode==='Enforcing'},
   {t:'Mira el contexto SELinux de /var/www/html.',h:'ls -Z /var/www',ok:()=>S.hist.some(h=>/ls -\w*Z/.test(h))},
   {t:'Permite a Apache conectarse a la red de forma permanente.',h:'sudo setsebool -P httpd_can_network_connect on',ok:()=>S.se.pb?.httpd_can_network_connect===1}]},
+ {n:'9. Almacenamiento con LVM',i:'Tienes dos discos nuevos, /dev/vdb y /dev/vdc, de 5 GB. Crea un volumen lógico, dale formato, móntalo de forma permanente y amplíalo.',s:[
+  {t:'Mira los discos del equipo e identifica los que están libres.',h:'lsblk',ok:()=>S.did.lsblk},
+  {t:'Convierte /dev/vdb en volumen físico (PV).',h:'sudo pvcreate /dev/vdb',ok:()=>S.lvm.pv.includes('/dev/vdb')},
+  {t:'Crea el grupo de volúmenes vgdatos con ese disco.',h:'sudo vgcreate vgdatos /dev/vdb',ok:()=>!!S.lvm.vg.vgdatos},
+  {t:'Crea el volumen lógico lvweb de 2 GB dentro de vgdatos.',h:'sudo lvcreate -L 2G -n lvweb vgdatos',ok:()=>!!S.lvm.lv['vgdatos/lvweb']},
+  {t:'Dale formato XFS al volumen.',h:'sudo mkfs.xfs /dev/vgdatos/lvweb',ok:()=>!!S.lvm.lv['vgdatos/lvweb']?.fs},
+  {t:'Agrégalo a /etc/fstab para que se monte en /mnt/web al arrancar.',h:'echo "/dev/vgdatos/lvweb /mnt/web xfs defaults 0 0" | sudo tee -a /etc/fstab',ok:()=>/^\s*(\/dev\/vgdatos\/lvweb|\/dev\/mapper\/vgdatos-lvweb|UUID=\S+)\s+\/mnt\/web\s+xfs\s/m.test(S.fs['/etc/fstab']?.c||'')&&lvKey((S.fs['/etc/fstab'].c.match(/^\s*(\S+)\s+\/mnt\/web\s/m)||[])[1])==='vgdatos/lvweb'},
+  {t:'Crea el punto de montaje y prueba fstab con mount -a. Comprueba con df -h.',h:'sudo mkdir -p /mnt/web && sudo mount -a',h2:'df -h',ok:()=>S.did.mounta&&S.mounts['vgdatos/lvweb']==='/mnt/web'},
+  {t:'Amplía lvweb en 1 GB junto con su sistema de archivos.',h:'sudo lvextend -L +1G -r /dev/vgdatos/lvweb',ok:()=>(S.lvm.lv['vgdatos/lvweb']?.fsz||0)>=2.99}]},
+ {n:'10. Tareas programadas con cron',i:'Automatiza tareas. Cada línea tiene cinco campos de tiempo: minuto, hora, día del mes, mes y día de la semana (0 es domingo).',s:[
+  {t:'Comprueba que el servicio crond está activo.',h:'systemctl status crond',ok:()=>S.hist.some(h=>/systemctl status crond/.test(h))},
+  {t:'Mira tu crontab. Al principio está vacío.',h:'crontab -l',ok:()=>S.hist.some(h=>/^crontab -l/.test(h))},
+  {t:'Programa ~/backup.sh de lunes a viernes a las 2:30 de la madrugada.',h:'echo "30 2 * * 1-5 /home/estudiante/backup.sh" | crontab -',ok:()=>/^30\s+2\s+\*\s+\*\s+1-5\s+\S*backup\.sh/m.test(S.cron.estudiante||'')},
+  {t:'Agrega una tarea que escriba la fecha en ~/fecha.log cada 15 minutos, conservando la anterior.',h:'crontab -l > ~/micron',h2:'echo "*/15 * * * * date >> /home/estudiante/fecha.log" >> ~/micron',h3:'crontab ~/micron',ok:()=>/^\*\/15\s+\*\s+\*\s+\*\s+\*\s+.*date/m.test(S.cron.estudiante||'')&&/backup\.sh/.test(S.cron.estudiante||'')},
+  {t:'Confirma las dos tareas con crontab -l.',h:'crontab -l',ok:()=>S.did.cronl&&(S.cron.estudiante||'').split('\n').filter(l=>l.trim()&&!l.startsWith('#')).length>=2},
+  {t:'Crea una tarea del sistema en /etc/cron.d/limpieza que, como root, borre /tmp/cache cada día a medianoche. Aquí se indica el usuario como sexto campo.',h:'echo "0 0 * * * root rm -rf /tmp/cache" | sudo tee /etc/cron.d/limpieza',ok:()=>{const c=S.fs['/etc/cron.d/limpieza']?.c||'';return /^0\s+0\s+\*\s+\*\s+\*\s+root\s+\S/m.test(c)&&!cronCheck(c,true).length}}]},
+ {n:'11. Contenedores con Podman',i:'Podman ejecuta contenedores sin demonio y sin ser root. Las imágenes oficiales de Red Hat se basan en UBI (Universal Base Image).',s:[
+  {t:'Instala Podman.',h:'sudo dnf install -y podman',ok:()=>S.pk.podman},
+  {t:'Busca imágenes de Apache en el catálogo de Red Hat.',h:'podman search httpd',ok:()=>S.did.podsearch},
+  {t:'Descarga la imagen ubi9/httpd-24 y lista tus imágenes.',h:'podman pull registry.access.redhat.com/ubi9/httpd-24',h2:'podman images',ok:()=>S.pod.img.includes('ubi9/httpd-24')&&S.did.podman&&S.hist.some(h=>/podman images/.test(h))},
+  {t:'Arranca en segundo plano el contenedor web publicando el puerto 8080. Sin sudo, los puertos menores de 1024 no se permiten.',h:'podman run -d --name web -p 8080:8080 registry.access.redhat.com/ubi9/httpd-24',ok:()=>S.pod.ctr.web?.st==='running'&&S.pod.ctr.web.ports.some(p=>p.startsWith('8080:'))},
+  {t:'Comprueba que está corriendo y prueba la página.',h:'podman ps',h2:'curl localhost:8080',ok:()=>S.did.podps&&S.did.curlpod},
+  {t:'Ejecuta un comando dentro del contenedor y revisa sus registros.',h:'podman exec web cat /etc/redhat-release',h2:'podman logs web',ok:()=>S.did.podexec&&S.hist.some(h=>/podman logs/.test(h))},
+  {t:'Detén y elimina el contenedor en una sola línea.',h:'podman stop web && podman rm web',ok:()=>S.did.podrm&&!S.pod.ctr.web}]},
 ];
 const tee=(a,inp)=>{const ap=a.includes('-a');for(const f of a.filter(x=>!x.startsWith('-')))writeFile(norm(f),(inp||'')+'\n',ap);return inp};C.tee=tee;MAN.tee='Escribe la entrada en un archivo y en pantalla. Útil con sudo: echo hola | sudo tee archivo';
 
 const labSel=$('lab');labSel.innerHTML=LABS.map((l,i)=>`<option value="${i}">${esc(l.n)}</option>`).join('');
+const isDone=(li,si)=>{const k=li+'.'+si;if(S.done[k])return true;if(LABS[li].s[si].ok()){S.done[k]=1;return true}return false};
 function renderLab(){
   if(S.se.mode==='Permissive')S.se.wasP=1;
   const L=LABS[S.lab];labSel.value=S.lab;$('intro').textContent=L.i;
-  $('steps').innerHTML=L.s.map((s,i)=>{const d=!!s.ok();return `<li class="st${d?' done':''}"><span class="ck" aria-label="${d?'hecho':'pendiente'}">${d?'✓':''}</span><div class="tx"><p>${esc(s.t)}</p><button class="hint" type="button" data-c="${esc(s.h)}">Usar: <code>${esc(s.h)}</code></button>${s.h2?`<button class="hint" type="button" data-c="${esc(s.h2)}">Luego: <code>${esc(s.h2)}</code></button>`:''}</div></li>`}).join('');
-  let tot=0,ok=0;LABS.forEach(l=>l.s.forEach(s=>{tot++;if(s.ok())ok++}));const pc=Math.round(ok/tot*100);$('bar').style.width=pc+'%';$('pct').textContent=pc+'%';
+  $('steps').innerHTML=L.s.map((s,i)=>{const d=isDone(S.lab,i);return `<li class="st${d?' done':''}"><span class="ck" aria-label="${d?'hecho':'pendiente'}">${d?'✓':''}</span><div class="tx"><p>${esc(s.t)}</p><button class="hint" type="button" data-c="${esc(s.h)}">Usar: <code>${esc(s.h)}</code></button>${[s.h2,s.h3].filter(Boolean).map(h=>`<button class="hint" type="button" data-c="${esc(h)}">Luego: <code>${esc(h)}</code></button>`).join('')}</div></li>`}).join('');
+  let tot=0,ok=0;LABS.forEach((l,li)=>l.s.forEach((s,si)=>{tot++;if(isDone(li,si))ok++}));const pc=Math.round(ok/tot*100);$('bar').style.width=pc+'%';$('pct').textContent=pc+'%';
   $('quien').textContent=S.nombre||'';queueSync(pc,ok);
   $('prev').disabled=S.lab===0;$('next').disabled=S.lab===LABS.length-1;
 }
@@ -499,7 +629,7 @@ $('prev').addEventListener('click',()=>{if(S.lab>0){S.lab--;save();renderLab()}}
 $('next').addEventListener('click',()=>{if(S.lab<LABS.length-1){S.lab++;save();renderLab()}});
 
 /* cheat sheet */
-const CHEAT=[['dnf install -y paquete','Instala software y sus dependencias'],['systemctl enable --now servicio','Arranca un servicio y lo deja activo al reiniciar'],['firewall-cmd --permanent --add-service=http','Abre un servicio en el firewall (luego --reload)'],['useradd -G grupo usuario','Crea un usuario con grupo secundario'],['chmod 750 dir / chown u:g dir','Permisos y propietarios'],['getenforce / setenforce 1','Consulta y cambia el modo de SELinux'],['setsebool -P booleano on','Cambia un booleano de SELinux de forma permanente'],['journalctl -u servicio','Registros de un servicio'],['hostnamectl set-hostname nombre','Cambia el nombre del equipo'],['grep patrón archivo | wc -l','Filtra y cuenta líneas con una tubería']];
+const CHEAT=[['dnf install -y paquete','Instala software y sus dependencias'],['systemctl enable --now servicio','Arranca un servicio y lo deja activo al reiniciar'],['firewall-cmd --permanent --add-service=http','Abre un servicio en el firewall (luego --reload)'],['useradd -G grupo usuario','Crea un usuario con grupo secundario'],['chmod 750 dir / chown u:g dir','Permisos y propietarios'],['getenforce / setenforce 1','Consulta y cambia el modo de SELinux'],['setsebool -P booleano on','Cambia un booleano de SELinux de forma permanente'],['journalctl -u servicio','Registros de un servicio'],['hostnamectl set-hostname nombre','Cambia el nombre del equipo'],['grep patrón archivo | wc -l','Filtra y cuenta líneas con una tubería'],['pvcreate → vgcreate → lvcreate','Crea almacenamiento con LVM: disco, grupo y volumen'],['lvextend -L +1G -r /dev/vg/lv','Amplía un volumen y su sistema de archivos'],['mount -a','Prueba /etc/fstab antes de reiniciar'],['crontab -l / crontab archivo','Lista o instala tareas programadas'],['podman run -d --name web -p 8080:8080 imagen','Arranca un contenedor en segundo plano'],['podman ps -a / podman logs nombre','Lista contenedores y lee sus registros']];
 $('cheat').innerHTML=CHEAT.map(([c,d])=>`<tr><td>${esc(c)}</td><td>${esc(d)}</td></tr>`).join('');
 
 /* input */
@@ -526,7 +656,7 @@ let sent='',timer=0;
 const uid=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
 function queueSync(pc,ok){
   if(!S.nombre||!S.cid)return;
-  const body={p_id:S.cid,p_nombre:S.nombre,p_progreso:pc,p_pasos:ok,p_labs:LABS.map(l=>l.s.filter(s=>s.ok()).length),p_lab:LABS[S.lab].n};
+  const body={p_id:S.cid,p_nombre:S.nombre,p_progreso:pc,p_pasos:ok,p_labs:LABS.map((l,li)=>l.s.filter((s,si)=>isDone(li,si)).length),p_lab:LABS[S.lab].n};
   const k=JSON.stringify(body);if(k===sent)return;
   clearTimeout(timer);timer=setTimeout(()=>push(body,k),1200);
 }
