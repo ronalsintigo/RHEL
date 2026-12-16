@@ -12,4 +12,8 @@ Una PC virtual en el navegador para aprender administración de Linux al estilo 
 
 No necesita instalación ni cuenta: es un solo archivo `index.html`.
 
+## Registro de estudiantes
+
+Al entrar, la página pide el nombre del estudiante y envía su avance a una tabla de Supabase (`lab_rhel_registro`). El SQL para crearla está en [`supabase/registro.sql`](supabase/registro.sql). La clave pública de la página solo puede guardar, no leer; el registro se consulta desde el panel de Supabase.
+
 > Es un simulador educativo: imita el comportamiento de RHEL, no ejecuta un sistema real ni está afiliado a Red Hat.
